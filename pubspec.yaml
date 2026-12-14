@@ -42,6 +42,10 @@ dependencies:
   flutter_timezone: ^5.1.1
   shared_preferences: ^2.5.6
   uuid: ^4.7.0
+  timezone: ^0.11.2
+  firebase_messaging: ^17.1.0
+  app_settings: ^9.1.0
+  firebase_app_check: ^0.5.2
 
 dev_dependencies:
   flutter_test:

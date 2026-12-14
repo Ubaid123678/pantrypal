@@ -11,6 +11,13 @@ class EmptyStore implements PantryStore {
   @override
   Future<void> removeItem(PantryItem item) async {}
   @override
+  bool get inventoryFromCache => false;
+  @override
+  Stream<PantryPreferences> watchPreferences() =>
+      Stream.value(const PantryPreferences());
+  @override
+  Future<void> updatePreferences(PantryPreferences preferences) async {}
+  @override
   Future<List<Recipe>> suggestRecipes(
     String operationId,
     List<PantryItem> selected,

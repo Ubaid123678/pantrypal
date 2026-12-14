@@ -1,3 +1,5 @@
+import 'package:timezone/timezone.dart' as tz;
+
 import 'recipe_models.dart';
 
 enum FoodUnit {
@@ -127,6 +129,9 @@ class PantryFailure implements Exception {
 
 abstract class PantryStore {
   Stream<List<PantryItem>> watchInventory();
+  Stream<PantryPreferences> watchPreferences();
+  Future<void> updatePreferences(PantryPreferences preferences);
+  bool get inventoryFromCache;
   Future<List<Recipe>> suggestRecipes(
     String operationId,
     List<PantryItem> selected,
@@ -267,4 +272,32 @@ class ActivityEvent {
         reason: value['reason'] as String?,
         batchId: value['batchId'] as String? ?? '',
       );
+}
+
+class PantryPreferences {
+  const PantryPreferences({
+    this.timeZone = 'UTC',
+    this.remindersEnabled = false,
+    this.leadDays = 3,
+  });
+  final String timeZone;
+  final bool remindersEnabled;
+  final int leadDays;
+
+  Json toJson() => {
+    'timeZone': timeZone,
+    'remindersEnabled': remindersEnabled,
+    'reminderLeadDays': leadDays,
+  };
+
+  factory PantryPreferences.fromJson(Json data) => PantryPreferences(
+    timeZone: data['timeZone'] as String? ?? 'UTC',
+    remindersEnabled: data['remindersEnabled'] == true,
+    leadDays: data['reminderLeadDays'] as int? ?? 3,
+  );
+}
+
+DateTime pantryTime(String timeZone, DateTime date) {
+  final location = tz.timeZoneDatabase.locations[timeZone];
+  return location == null ? date.toLocal() : tz.TZDateTime.from(date, location);
 }

@@ -26,6 +26,7 @@ class _AccountGateState extends State<AccountGate> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   AccountPage _page = AccountPage.welcome;
+  late final _users = widget.auth?.userChanges();
   bool _preview = false;
   bool _busy = false;
   bool _showPassword = false;
@@ -115,7 +116,7 @@ class _AccountGateState extends State<AccountGate> {
     if (auth == null) return _welcome(preview: true);
 
     return StreamBuilder<User?>(
-      stream: auth.userChanges(),
+      stream: _users,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(

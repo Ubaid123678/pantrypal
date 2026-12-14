@@ -1,3 +1,6 @@
+import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:flutter/foundation.dart';
+import 'package:timezone/data/latest.dart' as tz;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -11,17 +14,33 @@ import 'cloud_store.dart';
 import 'firebase_config.dart';
 import 'local_store.dart';
 import 'models.dart';
+import 'notifications.dart';
 import 'shell.dart';
 import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  tz.initializeTimeZones();
   if (!FirebaseConfig.enabled) {
-    runApp(PantryPalApp(localStore: LocalStore(SharedPreferencesAsync())));
+    runApp(
+      PantryPalApp(
+        localStore: LocalStore(
+          SharedPreferencesAsync(),
+          timeZone: await deviceZone(),
+        ),
+      ),
+    );
     return;
   }
   try {
     await Firebase.initializeApp(options: FirebaseConfig.options);
+    if (!FirebaseConfig.emulator &&
+        const bool.fromEnvironment('FIREBASE_APP_CHECK')) {
+      await FirebaseAppCheck.instance.activate(
+        providerAndroid: const AndroidPlayIntegrityProvider(),
+        providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
+      );
+    }
     final auth = FirebaseAuth.instance;
     final firestore = FirebaseFirestore.instance;
     final functions = FirebaseFunctions.instanceFor(
@@ -84,16 +103,42 @@ class PantryPalApp extends StatelessWidget {
                   store: store,
                   email: user.email,
                   signOut: auth?.signOut,
+                  notifications:
+                      !kIsWeb &&
+                          !FirebaseConfig.emulator &&
+                          [
+                            TargetPlatform.android,
+                            TargetPlatform.iOS,
+                          ].contains(defaultTargetPlatform)
+                      ? () =>
+                            NotificationSession(store, SharedPreferencesAsync())
+                      : null,
                   prepare: () async {
-                    await user.getIdToken(true);
-                    String zone;
                     try {
-                      zone =
-                          (await FlutterTimezone.getLocalTimezone()).identifier;
+                      await user
+                          .getIdToken(true)
+                          .timeout(const Duration(seconds: 5));
                     } catch (_) {
-                      zone = 'UTC';
+                      // The cached pantry stays available during connectivity loss.
                     }
-                    await store.call('ensureProfile', {'timeZone': zone});
+                    await store.prepare(await deviceZone());
+                  },
+                  deleteAccount: (password) async {
+                    final email = user.email;
+                    if (email == null) {
+                      throw const PantryFailure(
+                        'Could not verify your account.',
+                      );
+                    }
+                    await user.reauthenticateWithCredential(
+                      EmailAuthProvider.credential(
+                        email: email,
+                        password: password,
+                      ),
+                    );
+                    await user.getIdToken(true);
+                    await store.call('deleteAccount', {});
+                    await auth?.signOut();
                   },
                 );
               },
@@ -102,5 +147,13 @@ class PantryPalApp extends StatelessWidget {
                   : PantryShell(store: local),
             ),
     );
+  }
+}
+
+Future<String> deviceZone() async {
+  try {
+    return (await FlutterTimezone.getLocalTimezone()).identifier;
+  } catch (_) {
+    return 'UTC';
   }
 }

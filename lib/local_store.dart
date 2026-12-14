@@ -14,6 +14,7 @@ class _LocalData {
     Map<String, PantryItem>? inventory,
     Map<String, ShoppingItem>? shopping,
     Map<String, ActivityEvent>? activity,
+    this.preferences,
   }) : inventory = inventory ?? {},
        shopping = shopping ?? {},
        activity = activity ?? {};
@@ -21,8 +22,10 @@ class _LocalData {
   final Map<String, PantryItem> inventory;
   final Map<String, ShoppingItem> shopping;
   final Map<String, ActivityEvent> activity;
+  PantryPreferences? preferences;
 
   Json toJson() => {
+    'preferences': preferences?.toJson(),
     'activity': activity.map((id, item) => MapEntry(id, item.toJson())),
     'inventory': inventory.map((id, item) => MapEntry(id, item.toJson())),
     'shopping': shopping.map((id, item) => MapEntry(id, item.toJson())),
@@ -30,7 +33,22 @@ class _LocalData {
 }
 
 class LocalStore implements PantryStore {
-  LocalStore(this._preferences);
+  LocalStore(this._preferences, {String timeZone = 'UTC'})
+    : _defaults = PantryPreferences(timeZone: timeZone);
+  final PantryPreferences _defaults;
+
+  @override
+  bool get inventoryFromCache => false;
+
+  @override
+  Stream<PantryPreferences> watchPreferences() =>
+      _watch((data) => data.preferences ?? _defaults);
+
+  @override
+  Future<void> updatePreferences(PantryPreferences preferences) =>
+      _edit((data) {
+        data.preferences = preferences;
+      });
   final SharedPreferencesAsync _preferences;
   final _events = StreamController<_LocalData>.broadcast();
   Future<void> _queue = Future.value();
@@ -50,6 +68,9 @@ class LocalStore implements PantryStore {
     }
     final decoded = jsonDecode(raw) as Json;
     return _LocalData(
+      preferences: decoded['preferences'] is Json
+          ? PantryPreferences.fromJson(decoded['preferences'] as Json)
+          : null,
       inventory: (decoded['inventory'] as Json).map(
         (id, value) => MapEntry(id, PantryItem.fromJson(id, value as Json)),
       ),
@@ -240,7 +261,10 @@ class LocalStore implements PantryStore {
     List<PantryItem> selected,
   ) async {
     final data = await _load();
-    final today = DateTime.now();
+    final today = pantryTime(
+      data.preferences?.timeZone ?? _defaults.timeZone,
+      DateTime.now(),
+    );
     final stock = data.inventory.values.where(
       (item) =>
           item.active &&

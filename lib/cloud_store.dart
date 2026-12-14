@@ -14,6 +14,31 @@ class CloudStore implements PantryStore {
   final String uid;
   final FirebaseFirestore firestore;
   final FirebaseFunctions functions;
+  bool _inventoryFromCache = false;
+
+  @override
+  bool get inventoryFromCache => _inventoryFromCache;
+
+  @override
+  Stream<PantryPreferences> watchPreferences() => _user
+      .snapshots()
+      .where((doc) => doc.exists)
+      .map((doc) => PantryPreferences.fromJson(doc.data() ?? {}));
+
+  @override
+  Future<void> updatePreferences(PantryPreferences preferences) async =>
+      call('updatePreferences', preferences.toJson());
+
+  Future<void> prepare(String timeZone) async {
+    try {
+      await call('ensureProfile', {
+        'timeZone': timeZone,
+      }).timeout(const Duration(seconds: 8));
+    } catch (_) {
+      final cached = await _user.get(const GetOptions(source: Source.cache));
+      if (cached.get('accountState') != 'active') rethrow;
+    }
+  }
 
   DocumentReference<Map<String, dynamic>> get _user =>
       firestore.collection('users').doc(uid);
@@ -22,12 +47,13 @@ class CloudStore implements PantryStore {
   Stream<List<PantryItem>> watchInventory() => _user
       .collection('inventory')
       .where('state', isEqualTo: 'active')
-      .snapshots()
-      .map(
-        (snapshot) => orderInventory(
+      .snapshots(includeMetadataChanges: true)
+      .map((snapshot) {
+        _inventoryFromCache = snapshot.metadata.isFromCache;
+        return orderInventory(
           snapshot.docs.map((doc) => PantryItem.fromJson(doc.id, doc.data())),
-        ),
-      );
+        );
+      });
 
   Future<dynamic> call(String name, Json data) async {
     try {

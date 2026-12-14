@@ -80,7 +80,7 @@ export function userRef(uid: string) {
 }
 
 export function callable(
-  handler: (uid: string, data: Input) => Promise<unknown>,
+  handler: (uid: string, data: Input, authTime: number) => Promise<unknown>,
   secrets: string[] = [],
 ) {
   return onCall({
@@ -90,7 +90,7 @@ export function callable(
     if (!request.auth || request.auth.token.email_verified !== true) {
       throw new HttpsError("unauthenticated", "Sign in with a verified email.");
     }
-    return handler(request.auth.uid, object(request.data));
+    return handler(request.auth.uid, object(request.data), request.auth.token.auth_time);
   });
 }
 

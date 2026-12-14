@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'activity_screen.dart';
 import 'models.dart';
+import 'notifications.dart';
+import 'settings_screen.dart';
 import 'recipes_screen.dart';
 import 'pantry_screen.dart';
 import 'theme.dart';
@@ -14,12 +18,16 @@ class PantryShell extends StatefulWidget {
     this.prepare,
     this.email,
     this.signOut,
+    this.notifications,
+    this.deleteAccount,
   });
 
   final PantryStore store;
   final Future<void> Function()? prepare;
   final String? email;
   final Future<void> Function()? signOut;
+  final NotificationSession Function()? notifications;
+  final Future<void> Function(String password)? deleteAccount;
 
   @override
   State<PantryShell> createState() => _PantryShellState();
@@ -31,9 +39,96 @@ class _PantryShellState extends State<PantryShell> {
   Set<String> _recipeSelection = {};
   String _pantryFilter = 'All';
   int _filterVersion = 0;
-  late Future<void> _ready = widget.prepare?.call() ?? Future.value();
+  late Future<void> _ready = _prepare();
   late final _inventory = widget.store.watchInventory();
   late final _shopping = widget.store.watchShopping();
+  late final _preferences = widget.store.watchPreferences();
+  late final _notifications = widget.notifications?.call();
+  late final _lifecycle = AppLifecycleListener(onResume: _resume);
+  Timer? _clock;
+  bool _notificationsStarted = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  void _resume() {
+    if (mounted) setState(() {});
+    if (_notificationsStarted) unawaited(_notifications?.refresh());
+  }
+
+  Future<void> _prepare() async {
+    await widget.prepare?.call();
+    if (_notificationsStarted || !mounted || _notifications == null) return;
+    _notificationsStarted = true;
+    unawaited(
+      _notifications
+          .start(
+            open: () {
+              if (!mounted) return;
+              Navigator.of(context).popUntil((route) => route.isFirst);
+              _showPantry('Use soon');
+            },
+            foreground: () {
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: const Text('Check what needs using soon.'),
+                  action: SnackBarAction(
+                    label: 'View pantry',
+                    onPressed: () {
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                      _showPantry('Use soon');
+                    },
+                  ),
+                ),
+              );
+            },
+          )
+          .catchError((Object error) {
+            debugPrint(
+              'PantryPal notification startup failed: ${error.runtimeType}',
+            );
+          }),
+    );
+  }
+
+  Future<void> _signOut() async {
+    try {
+      await _notifications?.unregister();
+    } catch (_) {
+      // The next verified sign-in replaces any stale device binding.
+    }
+    await widget.signOut?.call();
+  }
+
+  @override
+  void dispose() {
+    _clock?.cancel();
+    _lifecycle.dispose();
+    _notifications?.dispose();
+    super.dispose();
+  }
+
+  void _openSettings(PantryPreferences preferences) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (context) => SettingsScreen(
+          store: widget.store,
+          current: preferences,
+          email: widget.email,
+          notifications: _notifications,
+          signOut: widget.signOut == null ? null : _signOut,
+          deleteAccount: widget.deleteAccount,
+        ),
+      ),
+    );
+  }
 
   void _showPantry([String filter = 'All']) {
     setState(() {
@@ -58,12 +153,15 @@ class _PantryShellState extends State<PantryShell> {
                 ),
                 FilledButton(
                   onPressed: () => setState(() {
-                    _ready = widget.prepare?.call() ?? Future.value();
+                    _ready = _prepare();
                   }),
                   child: const Text('Retry'),
                 ),
-                if (widget.signOut case final signOut?)
-                  TextButton(onPressed: signOut, child: const Text('Sign out')),
+                if (widget.signOut != null)
+                  TextButton(
+                    onPressed: _signOut,
+                    child: const Text('Sign out'),
+                  ),
               ],
             ),
           );
@@ -75,7 +173,14 @@ class _PantryShellState extends State<PantryShell> {
         }
         return StreamBuilder<List<PantryItem>>(
           stream: _inventory,
-          builder: (context, inventory) => _buildShell(context, inventory),
+          builder: (context, inventory) => StreamBuilder(
+            stream: _preferences,
+            builder: (context, preferences) => _buildShell(
+              context,
+              inventory,
+              preferences.data ?? const PantryPreferences(),
+            ),
+          ),
         );
       },
     );
@@ -84,10 +189,12 @@ class _PantryShellState extends State<PantryShell> {
   Widget _buildShell(
     BuildContext context,
     AsyncSnapshot<List<PantryItem>> inventory,
+    PantryPreferences preferences,
   ) {
     const labels = ['Home', 'Pantry', 'Recipes', 'Shopping', 'Insights'];
     final items = inventory.data ?? const <PantryItem>[];
-    final today = DateTime.now();
+    DateTime localize(DateTime date) => pantryTime(preferences.timeZone, date);
+    final today = localize(DateTime.now());
     final soon = items.where((item) {
       final status = expiryStatus(item.expiryDate, today);
       return status == ExpiryStatus.soon || status == ExpiryStatus.today;
@@ -103,28 +210,21 @@ class _PantryShellState extends State<PantryShell> {
       appBar: AppBar(
         title: Text(_tab == 0 ? 'PantryPal' : labels[_tab]),
         actions: [
-          if (_tab == 0 && widget.signOut != null)
+          if (_tab == 0)
             IconButton(
               tooltip: 'Settings',
               icon: const Icon(Icons.account_circle_outlined),
-              onPressed: () => showModalBottomSheet<void>(
-                context: context,
-                builder: (context) => SafeArea(
-                  child: ListTile(
-                    title: Text(widget.email ?? 'Account'),
-                    trailing: TextButton(
-                      onPressed: () async {
-                        Navigator.pop(context);
-                        await widget.signOut?.call();
-                      },
-                      child: const Text('Sign out'),
-                    ),
-                  ),
-                ),
-              ),
+              onPressed: () => _openSettings(preferences),
             ),
         ],
       ),
+      bottomSheet:
+          _tab < 2 && inventory.hasData && widget.store.inventoryFromCache
+          ? const Padding(
+              padding: EdgeInsets.all(8),
+              child: Text('Showing saved pantry data while syncing.'),
+            )
+          : null,
       body: _tab < 2 && inventory.hasError
           ? const PageBody(
               children: [Text('Pantry could not load. Check your connection.')],
@@ -187,10 +287,7 @@ class _PantryShellState extends State<PantryShell> {
                 initialFilter: _pantryFilter,
               ),
               3 => ShoppingScreen(store: widget.store, stream: _shopping),
-              4 => InsightsScreen(
-                store: widget.store,
-                localize: (date) => date.toLocal(),
-              ),
+              4 => InsightsScreen(store: widget.store, localize: localize),
               2 => RecipesScreen(
                 key: ValueKey(_recipeVersion),
                 store: widget.store,
