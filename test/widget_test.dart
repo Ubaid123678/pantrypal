@@ -10,6 +10,18 @@ class EmptyStore implements PantryStore {
   @override
   Future<void> removeItem(PantryItem item) async {}
   @override
+  Stream<List<ActivityEvent>> watchActivity(
+    DateTime? since, {
+    int limit = 100,
+  }) => Stream.value(const []);
+  @override
+  Future<void> recordActivity(
+    String operationId,
+    List<StockChange> changes,
+    ActivityKind kind,
+    String? reason,
+  ) async {}
+  @override
   Stream<List<ShoppingItem>> watchShopping() => Stream.value(const []);
   @override
   Future<void> updateShopping(ShoppingItem item, {bool remove = false}) async {}

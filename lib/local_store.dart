@@ -9,13 +9,17 @@ class _LocalData {
   _LocalData({
     Map<String, PantryItem>? inventory,
     Map<String, ShoppingItem>? shopping,
+    Map<String, ActivityEvent>? activity,
   }) : inventory = inventory ?? {},
-       shopping = shopping ?? {};
+       shopping = shopping ?? {},
+       activity = activity ?? {};
 
   final Map<String, PantryItem> inventory;
   final Map<String, ShoppingItem> shopping;
+  final Map<String, ActivityEvent> activity;
 
   Json toJson() => {
+    'activity': activity.map((id, item) => MapEntry(id, item.toJson())),
     'inventory': inventory.map((id, item) => MapEntry(id, item.toJson())),
     'shopping': shopping.map((id, item) => MapEntry(id, item.toJson())),
   };
@@ -44,6 +48,9 @@ class LocalStore implements PantryStore {
     return _LocalData(
       inventory: (decoded['inventory'] as Json).map(
         (id, value) => MapEntry(id, PantryItem.fromJson(id, value as Json)),
+      ),
+      activity: (decoded['activity'] as Json? ?? {}).map(
+        (id, value) => MapEntry(id, ActivityEvent.fromJson(id, value as Json)),
       ),
       shopping: (decoded['shopping'] as Json).map(
         (id, value) => MapEntry(id, ShoppingItem.fromJson(id, value as Json)),
@@ -92,6 +99,13 @@ class LocalStore implements PantryStore {
     if ((current?.version ?? 0) != item.version || current?.active == false) {
       throw const PantryFailure(
         'This item changed. Reopen it to edit the latest version.',
+      );
+    }
+    if (current != null &&
+        current.unit != item.unit &&
+        data.activity.values.any((event) => event.batchId == item.id)) {
+      throw const PantryFailure(
+        'Remove the remainder and add a new batch to change its unit.',
       );
     }
     data.inventory[item.id] = item.withStock(
@@ -159,4 +173,60 @@ class LocalStore implements PantryStore {
           version: item.version + 1,
         );
       });
+
+  @override
+  Stream<List<ActivityEvent>> watchActivity(
+    DateTime? since, {
+    int limit = 100,
+  }) => _watch((data) {
+    final events =
+        data.activity.values
+            .where(
+              (event) => since == null || !event.occurredAt.isBefore(since),
+            )
+            .toList()
+          ..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+    return since == null ? events.take(limit).toList() : events;
+  });
+
+  @override
+  Future<void> recordActivity(
+    String operationId,
+    List<StockChange> changes,
+    ActivityKind kind,
+    String? reason,
+  ) => _edit((data) {
+    if (data.activity.containsKey('$operationId-0')) return;
+    final occurredAt = DateTime.now();
+    for (final (index, change) in changes.indexed) {
+      final current = data.inventory[change.item.id];
+      if (current == null ||
+          current.version != change.item.version ||
+          !current.active ||
+          change.amount <= 0 ||
+          change.amount > current.amount ||
+          (current.unit == FoodUnit.pieces && change.amount % 1000 != 0)) {
+        throw const PantryFailure(
+          'Stock changed. Reopen the item and check the remaining amount.',
+        );
+      }
+      final left = current.amount - change.amount;
+      data.inventory[current.id] = current.withStock(
+        amount: left,
+        state: left == 0 ? 'depleted' : 'active',
+      );
+      final id = '$operationId-$index';
+      data.activity[id] = ActivityEvent(
+        id: id,
+        name: current.name,
+        category: current.category,
+        kind: kind,
+        amount: change.amount,
+        unit: current.unit,
+        occurredAt: occurredAt,
+        batchId: current.id,
+        reason: reason == '' ? null : reason,
+      );
+    }
+  });
 }

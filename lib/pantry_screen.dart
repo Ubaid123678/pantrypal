@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import 'activity_screen.dart';
 import 'models.dart';
 import 'theme.dart';
 
@@ -232,6 +233,27 @@ class ItemDetail extends StatelessWidget {
                 title: const Text('Remove this entry?'),
                 content: const Text('The batch will leave your active pantry.'),
                 actions: [
+                  for (final kind in ActivityKind.values)
+                    OutlinedButton.icon(
+                      icon: Icon(
+                        kind == ActivityKind.used
+                            ? Icons.restaurant_outlined
+                            : Icons.delete_outline,
+                      ),
+                      label: Text(
+                        kind == ActivityKind.used
+                            ? 'Record use'
+                            : 'Record waste',
+                      ),
+                      onPressed: () async {
+                        final saved = await recordStock(context, store, [
+                          item,
+                        ], kind);
+                        if (saved == true && context.mounted) {
+                          Navigator.pop(context);
+                        }
+                      },
+                    ),
                   TextButton(
                     onPressed: () => Navigator.pop(context, false),
                     child: const Text('Cancel'),

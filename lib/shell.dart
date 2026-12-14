@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'activity_screen.dart';
 import 'models.dart';
 import 'pantry_screen.dart';
 import 'theme.dart';
@@ -170,6 +171,10 @@ class _PantryShellState extends State<PantryShell> {
                 initialFilter: _pantryFilter,
               ),
               3 => ShoppingScreen(store: widget.store, stream: _shopping),
+              4 => InsightsScreen(
+                store: widget.store,
+                localize: (date) => date.toLocal(),
+              ),
               _ => const SizedBox.shrink(),
             },
       floatingActionButton: _tab < 2 && inventory.hasData

@@ -130,6 +130,13 @@ abstract class PantryStore {
   Stream<List<ShoppingItem>> watchShopping();
   Future<void> updateShopping(ShoppingItem item, {bool remove = false});
   Future<void> transferShopping(ShoppingItem item, PantryItem batch);
+  Stream<List<ActivityEvent>> watchActivity(DateTime? since, {int limit = 100});
+  Future<void> recordActivity(
+    String operationId,
+    List<StockChange> changes,
+    ActivityKind kind,
+    String? reason,
+  );
 }
 
 List<PantryItem> orderInventory(Iterable<PantryItem> items) =>
@@ -191,4 +198,66 @@ class ShoppingItem {
       version: value['version'] as int,
     );
   }
+}
+
+enum ActivityKind { used, wasted }
+
+class StockChange {
+  const StockChange(this.item, this.amount);
+  final PantryItem item;
+  final int amount;
+
+  Json toJson() => {
+    'batchId': item.id,
+    'version': item.version,
+    'amount': amount,
+  };
+}
+
+class ActivityEvent {
+  const ActivityEvent({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.kind,
+    required this.amount,
+    required this.unit,
+    required this.occurredAt,
+    this.reason,
+    this.batchId = '',
+  });
+
+  final String id;
+  final String name;
+  final String category;
+  final ActivityKind kind;
+  final int amount;
+  final FoodUnit unit;
+  final DateTime occurredAt;
+  final String? reason;
+  final String batchId;
+
+  Json toJson() => {
+    'name': name,
+    'category': category,
+    'kind': kind.name,
+    'amountMilliUnits': amount,
+    'unit': unit.name,
+    'occurredAt': occurredAt.toUtc().toIso8601String(),
+    'reason': reason,
+    'batchId': batchId,
+  };
+
+  factory ActivityEvent.fromJson(String id, Json value, {DateTime? date}) =>
+      ActivityEvent(
+        id: id,
+        name: value['name'] as String,
+        category: value['category'] as String,
+        kind: ActivityKind.values.byName(value['kind'] as String),
+        amount: value['amountMilliUnits'] as int,
+        unit: FoodUnit.values.byName(value['unit'] as String),
+        occurredAt: date ?? DateTime.parse(value['occurredAt'] as String),
+        reason: value['reason'] as String?,
+        batchId: value['batchId'] as String? ?? '',
+      );
 }

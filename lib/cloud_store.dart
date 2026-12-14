@@ -76,4 +76,46 @@ class CloudStore implements PantryStore {
         'shoppingVersion': item.version,
         ...batch.toJson(),
       });
+
+  @override
+  Stream<List<ActivityEvent>> watchActivity(
+    DateTime? since, {
+    int limit = 100,
+  }) {
+    Query<Json> query = _user
+        .collection('activity')
+        .orderBy('occurredAt', descending: true);
+    if (since != null) {
+      query = query.where(
+        'occurredAt',
+        isGreaterThanOrEqualTo: Timestamp.fromDate(since),
+      );
+    } else {
+      query = query.limit(limit);
+    }
+    return query.snapshots().map(
+      (snapshot) => snapshot.docs
+          .map(
+            (doc) => ActivityEvent.fromJson(
+              doc.id,
+              doc.data(),
+              date: (doc.get('occurredAt') as Timestamp).toDate(),
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  @override
+  Future<void> recordActivity(
+    String operationId,
+    List<StockChange> changes,
+    ActivityKind kind,
+    String? reason,
+  ) async => call('recordUsage', {
+    'operationId': operationId,
+    'changes': changes.map((change) => change.toJson()).toList(),
+    'kind': kind.name,
+    'reason': reason == '' ? null : reason,
+  });
 }
