@@ -45,4 +45,35 @@ class CloudStore implements PantryStore {
   @override
   Future<void> removeItem(PantryItem item) async =>
       call('removeInventory', {'batchId': item.id, 'version': item.version});
+
+  @override
+  Stream<List<ShoppingItem>> watchShopping() => _user
+      .collection('shopping')
+      .snapshots()
+      .map(
+        (snapshot) =>
+            snapshot.docs
+                .map((doc) => ShoppingItem.fromJson(doc.id, doc.data()))
+                .toList()
+              ..sort(
+                (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+              ),
+      );
+
+  @override
+  Future<void> updateShopping(ShoppingItem item, {bool remove = false}) async =>
+      call('updateShopping', {
+        'itemId': item.id,
+        ...item.toJson(),
+        'remove': remove,
+      });
+
+  @override
+  Future<void> transferShopping(ShoppingItem item, PantryItem batch) async =>
+      call('transferShoppingItem', {
+        'itemId': item.id,
+        'batchId': batch.id,
+        'shoppingVersion': item.version,
+        ...batch.toJson(),
+      });
 }

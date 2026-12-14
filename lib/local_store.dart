@@ -5,64 +5,158 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
 
+class _LocalData {
+  _LocalData({
+    Map<String, PantryItem>? inventory,
+    Map<String, ShoppingItem>? shopping,
+  }) : inventory = inventory ?? {},
+       shopping = shopping ?? {};
+
+  final Map<String, PantryItem> inventory;
+  final Map<String, ShoppingItem> shopping;
+
+  Json toJson() => {
+    'inventory': inventory.map((id, item) => MapEntry(id, item.toJson())),
+    'shopping': shopping.map((id, item) => MapEntry(id, item.toJson())),
+  };
+}
+
 class LocalStore implements PantryStore {
   LocalStore(this._preferences);
   final SharedPreferencesAsync _preferences;
-  final _events = StreamController<List<PantryItem>>.broadcast();
+  final _events = StreamController<_LocalData>.broadcast();
   Future<void> _queue = Future.value();
-  static const _key = 'pantrypal.local.inventory.v1';
+  static const _key = 'pantrypal.local.v2';
+  static const _inventoryKey = 'pantrypal.local.inventory.v1';
 
-  Future<Map<String, PantryItem>> _load() async {
+  Future<_LocalData> _load() async {
     final raw = await _preferences.getString(_key);
-    if (raw == null) return {};
+    if (raw == null) {
+      final legacy = await _preferences.getString(_inventoryKey);
+      if (legacy == null) return _LocalData();
+      return _LocalData(
+        inventory: (jsonDecode(legacy) as Json).map(
+          (id, value) => MapEntry(id, PantryItem.fromJson(id, value as Json)),
+        ),
+      );
+    }
     final decoded = jsonDecode(raw) as Json;
-    return decoded.map(
-      (id, value) => MapEntry(id, PantryItem.fromJson(id, value as Json)),
+    return _LocalData(
+      inventory: (decoded['inventory'] as Json).map(
+        (id, value) => MapEntry(id, PantryItem.fromJson(id, value as Json)),
+      ),
+      shopping: (decoded['shopping'] as Json).map(
+        (id, value) => MapEntry(id, ShoppingItem.fromJson(id, value as Json)),
+      ),
     );
   }
 
-  @override
-  Stream<List<PantryItem>> watchInventory() async* {
-    yield orderInventory((await _load()).values.where((item) => item.active));
-    yield* _events.stream;
-  }
+  Stream<T> _watch<T>(T Function(_LocalData) select) => Stream.multi((output) {
+    var receivedUpdate = false;
+    final subscription = _events.stream.listen((data) {
+      receivedUpdate = true;
+      output.add(select(data));
+    }, onError: output.addError);
+    output.onCancel = subscription.cancel;
+    _load().then((data) {
+      if (!receivedUpdate) output.add(select(data));
+    }, onError: output.addError);
+  });
 
-  Future<void> _edit(void Function(Map<String, PantryItem>) change) {
+  @override
+  Stream<List<PantryItem>> watchInventory() => _watch(
+    (data) =>
+        orderInventory(data.inventory.values.where((item) => item.active)),
+  );
+
+  @override
+  Stream<List<ShoppingItem>> watchShopping() => _watch(
+    (data) => data.shopping.values.toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())),
+  );
+
+  Future<void> _edit(void Function(_LocalData) change) {
     final result = _queue.then((_) async {
-      final items = await _load();
-      change(items);
-      await _preferences.setString(
-        _key,
-        jsonEncode(items.map((id, item) => MapEntry(id, item.toJson()))),
-      );
-      _events.add(orderInventory(items.values.where((item) => item.active)));
+      final data = await _load();
+      change(data);
+      await _preferences.setString(_key, jsonEncode(data.toJson()));
+      _events.add(data);
     });
     _queue = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     return result;
   }
 
   @override
-  Future<void> saveItem(PantryItem item) => _edit((items) {
-    final current = items[item.id];
+  Future<void> saveItem(PantryItem item) => _edit((data) {
+    final current = data.inventory[item.id];
     if ((current?.version ?? 0) != item.version || current?.active == false) {
       throw const PantryFailure(
         'This item changed. Reopen it to edit the latest version.',
       );
     }
-    items[item.id] = item.withStock(amount: item.amount, state: 'active');
+    data.inventory[item.id] = item.withStock(
+      amount: item.amount,
+      state: 'active',
+    );
   });
 
   @override
-  Future<void> removeItem(PantryItem item) => _edit((items) {
-    final current = items[item.id];
+  Future<void> removeItem(PantryItem item) => _edit((data) {
+    final current = data.inventory[item.id];
     if (current == null || current.version != item.version || !current.active) {
       throw const PantryFailure(
         'This item changed. Reopen it to see the latest version.',
       );
     }
-    items[item.id] = current.withStock(
+    data.inventory[item.id] = current.withStock(
       amount: current.amount,
       state: 'removed',
     );
   });
+
+  @override
+  Future<void> updateShopping(ShoppingItem item, {bool remove = false}) =>
+      _edit((data) {
+        final current = data.shopping[item.id];
+        if ((current?.version ?? 0) != item.version) {
+          throw const PantryFailure('This shopping item changed. Try again.');
+        }
+        if (remove) {
+          data.shopping.remove(item.id);
+          return;
+        }
+        if (current?.linkedBatchId != null) {
+          throw const PantryFailure('This purchase is already in your pantry.');
+        }
+        data.shopping[item.id] = item.copyWith(version: item.version + 1);
+      });
+
+  @override
+  Future<void> transferShopping(ShoppingItem item, PantryItem batch) =>
+      _edit((data) {
+        final current = data.shopping[item.id];
+        if (current?.linkedBatchId == batch.id &&
+            data.inventory.containsKey(batch.id)) {
+          return;
+        }
+        if (current == null ||
+            current.version != item.version ||
+            !current.checked ||
+            current.linkedBatchId != null) {
+          throw const PantryFailure(
+            'Refresh the shopping list. This purchase may already be in your pantry.',
+          );
+        }
+        if (data.inventory.containsKey(batch.id)) {
+          throw const PantryFailure('This grocery batch already exists.');
+        }
+        data.inventory[batch.id] = batch.withStock(
+          amount: batch.amount,
+          state: 'active',
+        );
+        data.shopping[item.id] = item.copyWith(
+          linkedBatchId: batch.id,
+          version: item.version + 1,
+        );
+      });
 }

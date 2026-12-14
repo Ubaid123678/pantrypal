@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'models.dart';
 import 'pantry_screen.dart';
 import 'theme.dart';
+import 'shopping_screen.dart';
 
 class PantryShell extends StatefulWidget {
   const PantryShell({
@@ -28,6 +29,7 @@ class _PantryShellState extends State<PantryShell> {
   int _filterVersion = 0;
   late Future<void> _ready = widget.prepare?.call() ?? Future.value();
   late final _inventory = widget.store.watchInventory();
+  late final _shopping = widget.store.watchShopping();
 
   void _showPantry([String filter = 'All']) {
     setState(() {
@@ -167,6 +169,7 @@ class _PantryShellState extends State<PantryShell> {
                 today: today,
                 initialFilter: _pantryFilter,
               ),
+              3 => ShoppingScreen(store: widget.store, stream: _shopping),
               _ => const SizedBox.shrink(),
             },
       floatingActionButton: _tab < 2 && inventory.hasData

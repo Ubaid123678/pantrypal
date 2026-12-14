@@ -9,6 +9,12 @@ class EmptyStore implements PantryStore {
   Future<void> saveItem(PantryItem item) async {}
   @override
   Future<void> removeItem(PantryItem item) async {}
+  @override
+  Stream<List<ShoppingItem>> watchShopping() => Stream.value(const []);
+  @override
+  Future<void> updateShopping(ShoppingItem item, {bool remove = false}) async {}
+  @override
+  Future<void> transferShopping(ShoppingItem item, PantryItem batch) async {}
 }
 
 void main() {

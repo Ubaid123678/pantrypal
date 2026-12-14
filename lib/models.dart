@@ -127,6 +127,9 @@ abstract class PantryStore {
   Stream<List<PantryItem>> watchInventory();
   Future<void> saveItem(PantryItem item);
   Future<void> removeItem(PantryItem item);
+  Stream<List<ShoppingItem>> watchShopping();
+  Future<void> updateShopping(ShoppingItem item, {bool remove = false});
+  Future<void> transferShopping(ShoppingItem item, PantryItem batch);
 }
 
 List<PantryItem> orderInventory(Iterable<PantryItem> items) =>
@@ -136,3 +139,56 @@ List<PantryItem> orderInventory(Iterable<PantryItem> items) =>
           ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
           : expiry;
     });
+
+class ShoppingItem {
+  const ShoppingItem({
+    required this.id,
+    required this.name,
+    this.amount,
+    this.unit,
+    this.checked = false,
+    this.linkedBatchId,
+    this.version = 0,
+  });
+
+  final String id;
+  final String name;
+  final int? amount;
+  final FoodUnit? unit;
+  final bool checked;
+  final String? linkedBatchId;
+  final int version;
+
+  ShoppingItem copyWith({bool? checked, String? linkedBatchId, int? version}) =>
+      ShoppingItem(
+        id: id,
+        name: name,
+        amount: amount,
+        unit: unit,
+        checked: checked ?? this.checked,
+        linkedBatchId: linkedBatchId ?? this.linkedBatchId,
+        version: version ?? this.version,
+      );
+
+  Json toJson() => {
+    'name': name,
+    'amountMilliUnits': amount,
+    'unit': unit?.name,
+    'checked': checked,
+    'linkedBatchId': linkedBatchId,
+    'version': version,
+  };
+
+  factory ShoppingItem.fromJson(String id, Json value) {
+    final unit = value['unit'] as String?;
+    return ShoppingItem(
+      id: id,
+      name: value['name'] as String,
+      amount: value['amountMilliUnits'] as int?,
+      unit: unit == null ? null : FoodUnit.values.byName(unit),
+      checked: value['checked'] as bool,
+      linkedBatchId: value['linkedBatchId'] as String?,
+      version: value['version'] as int,
+    );
+  }
+}
