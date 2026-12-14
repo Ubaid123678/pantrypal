@@ -4,6 +4,10 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
+import 'recipe_models.dart';
+import 'local_recipes.dart';
+
+import 'package:uuid/uuid.dart';
 
 class _LocalData {
   _LocalData({
@@ -229,4 +233,43 @@ class LocalStore implements PantryStore {
       );
     }
   });
+
+  @override
+  Future<List<Recipe>> suggestRecipes(
+    String operationId,
+    List<PantryItem> selected,
+  ) async {
+    final data = await _load();
+    final today = DateTime.now();
+    final stock = data.inventory.values.where(
+      (item) =>
+          item.active &&
+          expiryStatus(item.expiryDate, today) != ExpiryStatus.expired,
+    );
+    final byId = {for (final item in stock) item.id: item};
+    final available = selected
+        .map((item) => byId[item.id])
+        .whereType<PantryItem>()
+        .toList();
+    if (available.length != selected.length) {
+      throw const PantryFailure(
+        'Some ingredients changed. Select your ingredients again.',
+      );
+    }
+    return localRecipes(available, stock);
+  }
+
+  @override
+  Future<void> addRecipeShopping(String operationId, List<String> names) =>
+      _edit((data) {
+        final open = data.shopping.values
+            .where((item) => !item.checked)
+            .map((item) => item.name.toLowerCase())
+            .toSet();
+        for (final name in names) {
+          if (!open.add(name.toLowerCase())) continue;
+          final id = const Uuid().v4();
+          data.shopping[id] = ShoppingItem(id: id, name: name, version: 1);
+        }
+      });
 }

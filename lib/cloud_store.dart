@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
 import 'models.dart';
+import 'recipe_models.dart';
 
 class CloudStore implements PantryStore {
   CloudStore({
@@ -118,4 +119,27 @@ class CloudStore implements PantryStore {
     'kind': kind.name,
     'reason': reason == '' ? null : reason,
   });
+
+  @override
+  Future<List<Recipe>> suggestRecipes(
+    String operationId,
+    List<PantryItem> selected,
+  ) async {
+    final result = await call('generateRecipes', {
+      'operationId': operationId,
+      'batchIds': selected.map((item) => item.id).toList(),
+    }) as Map;
+    return (result['recipes'] as List)
+        .map(
+          (recipe) => Recipe.fromJson(Map<String, dynamic>.from(recipe as Map)),
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> addRecipeShopping(
+    String operationId,
+    List<String> names,
+  ) async =>
+      call('addRecipeShopping', {'operationId': operationId, 'names': names});
 }

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'activity_screen.dart';
 import 'models.dart';
+import 'recipes_screen.dart';
 import 'pantry_screen.dart';
 import 'theme.dart';
 import 'shopping_screen.dart';
@@ -26,6 +27,8 @@ class PantryShell extends StatefulWidget {
 
 class _PantryShellState extends State<PantryShell> {
   int _tab = 0;
+  int _recipeVersion = 0;
+  Set<String> _recipeSelection = {};
   String _pantryFilter = 'All';
   int _filterVersion = 0;
   late Future<void> _ready = widget.prepare?.call() ?? Future.value();
@@ -132,6 +135,19 @@ class _PantryShellState extends State<PantryShell> {
               0 => PageBody(
                 children: [
                   HomeIntro(inStock: inStock, soon: soon.length),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() {
+                      _recipeSelection = soon
+                          .take(12)
+                          .map((item) => item.id)
+                          .toSet();
+                      _recipeVersion++;
+                      _tab = 2;
+                    }),
+                    icon: const Icon(Icons.restaurant_menu),
+                    label: const Text('Find recipes'),
+                  ),
                   const SizedBox(height: 22),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -174,6 +190,14 @@ class _PantryShellState extends State<PantryShell> {
               4 => InsightsScreen(
                 store: widget.store,
                 localize: (date) => date.toLocal(),
+              ),
+              2 => RecipesScreen(
+                key: ValueKey(_recipeVersion),
+                store: widget.store,
+                items: items,
+                today: today,
+                preselect: _recipeSelection,
+                local: widget.email == null,
               ),
               _ => const SizedBox.shrink(),
             },

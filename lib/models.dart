@@ -1,3 +1,5 @@
+import 'recipe_models.dart';
+
 enum FoodUnit {
   pieces('pcs'),
   grams('g'),
@@ -125,6 +127,11 @@ class PantryFailure implements Exception {
 
 abstract class PantryStore {
   Stream<List<PantryItem>> watchInventory();
+  Future<List<Recipe>> suggestRecipes(
+    String operationId,
+    List<PantryItem> selected,
+  );
+  Future<void> addRecipeShopping(String operationId, List<String> names);
   Future<void> saveItem(PantryItem item);
   Future<void> removeItem(PantryItem item);
   Stream<List<ShoppingItem>> watchShopping();
