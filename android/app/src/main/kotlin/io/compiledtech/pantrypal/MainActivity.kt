@@ -1,4 +1,4 @@
-package com.example.pantrypal
+package io.compiledtech.pantrypal
 
 import io.flutter.embedding.android.FlutterActivity
 
