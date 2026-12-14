@@ -1,7 +1,7 @@
 import {HttpsError} from "firebase-functions/v2/https";
 import {
   callable, choice, db, id, Input, integer, mutate, now, quantity, text,
-  units, userRef, verifyVersion, zone,
+  requireActive, units, userRef, verifyVersion, zone,
 } from "./common";
 
 export function itemFields(data: Input) {
@@ -29,7 +29,10 @@ export const ensureProfile = callable(async (uid, data) => {
   const ref = userRef(uid);
   await db.runTransaction(async (tx) => {
     const existing = await tx.get(ref);
-    if (existing.exists) return;
+    if (existing.exists) {
+      requireActive(existing);
+      return;
+    }
     tx.create(ref, {
       timeZone: zone(data.timeZone ?? "UTC"), remindersEnabled: false, reminderLeadDays: 3,
       accountState: "active", schemaVersion: 1, createdAt: now(), updatedAt: now(),

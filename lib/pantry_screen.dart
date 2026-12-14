@@ -12,12 +12,14 @@ class PantryScreen extends StatefulWidget {
     required this.store,
     required this.today,
     this.initialFilter = 'All',
+    this.reminderDays = 3,
   });
 
   final List<PantryItem> items;
   final PantryStore store;
   final DateTime today;
   final String initialFilter;
+  final int reminderDays;
 
   @override
   State<PantryScreen> createState() => _PantryScreenState();
@@ -26,23 +28,34 @@ class PantryScreen extends StatefulWidget {
 class _PantryScreenState extends State<PantryScreen> {
   late String _filter = widget.initialFilter;
   String _search = '';
+  final _searchField = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchField.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final items = widget.items.where((item) {
       if (!item.name.toLowerCase().contains(_search)) return false;
       final status = expiryStatus(item.expiryDate, widget.today);
+      final days = daysUntilExpiry(item.expiryDate, widget.today);
       return switch (_filter) {
         'All' => true,
         'Use soon' =>
           status == ExpiryStatus.soon || status == ExpiryStatus.today,
         'Expired' => status == ExpiryStatus.expired,
+        'Reminder window' =>
+          days != null && days >= 0 && days <= widget.reminderDays,
         _ => item.location == _filter,
       };
     }).toList();
     return PageBody(
       children: [
         TextField(
+          controller: _searchField,
           onChanged: (value) =>
               setState(() => _search = value.trim().toLowerCase()),
           decoration: const InputDecoration(
@@ -54,7 +67,13 @@ class _PantryScreenState extends State<PantryScreen> {
         Wrap(
           spacing: 8,
           children: [
-            for (final filter in ['All', 'Use soon', 'Expired', ...locations])
+            for (final filter in [
+              'All',
+              'Use soon',
+              'Expired',
+              if (widget.initialFilter == 'Reminder window') 'Reminder window',
+              ...locations,
+            ])
               FilterChip(
                 label: Text(filter),
                 selected: filter == _filter,
@@ -68,6 +87,15 @@ class _PantryScreenState extends State<PantryScreen> {
             widget.items.isEmpty
                 ? 'Your pantry is empty. Add your first grocery item.'
                 : 'No items match this search.',
+          ),
+        if (items.isEmpty && widget.items.isNotEmpty)
+          TextButton(
+            onPressed: () => setState(() {
+              _searchField.clear();
+              _search = '';
+              _filter = 'All';
+            }),
+            child: const Text('Clear filters'),
           ),
         for (final item in items) ...[
           PantryRow(
@@ -108,7 +136,15 @@ class PantryRow extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     child: ListTile(
       onTap: onTap,
-      leading: const CircleAvatar(child: Icon(Icons.eco_outlined)),
+      leading: CircleAvatar(
+        child: Icon(switch (item.category) {
+          'Produce' => Icons.eco_outlined,
+          'Dairy & eggs' => Icons.egg_outlined,
+          'Meat & fish' => Icons.set_meal_outlined,
+          'Grains' => Icons.grain,
+          _ => Icons.inventory_2_outlined,
+        }),
+      ),
       title: Text(item.name),
       subtitle: Text('${item.quantity} · ${item.location}'),
       trailing: ExpiryLabel(date: item.expiryDate, today: today),
@@ -225,6 +261,23 @@ class ItemDetail extends StatelessWidget {
             }
           },
         ),
+        for (final kind in ActivityKind.values)
+          OutlinedButton.icon(
+            icon: Icon(
+              kind == ActivityKind.used
+                  ? Icons.restaurant_outlined
+                  : Icons.delete_outline,
+            ),
+            label: Text(
+              kind == ActivityKind.used ? 'Record use' : 'Record waste',
+            ),
+            onPressed: () async {
+              final saved = await recordStock(context, store, [item], kind);
+              if (saved == true && context.mounted) {
+                Navigator.pop(context);
+              }
+            },
+          ),
         TextButton(
           onPressed: () async {
             final confirmed = await showDialog<bool>(
@@ -233,27 +286,6 @@ class ItemDetail extends StatelessWidget {
                 title: const Text('Remove this entry?'),
                 content: const Text('The batch will leave your active pantry.'),
                 actions: [
-                  for (final kind in ActivityKind.values)
-                    OutlinedButton.icon(
-                      icon: Icon(
-                        kind == ActivityKind.used
-                            ? Icons.restaurant_outlined
-                            : Icons.delete_outline,
-                      ),
-                      label: Text(
-                        kind == ActivityKind.used
-                            ? 'Record use'
-                            : 'Record waste',
-                      ),
-                      onPressed: () async {
-                        final saved = await recordStock(context, store, [
-                          item,
-                        ], kind);
-                        if (saved == true && context.mounted) {
-                          Navigator.pop(context);
-                        }
-                      },
-                    ),
                   TextButton(
                     onPressed: () => Navigator.pop(context, false),
                     child: const Text('Cancel'),

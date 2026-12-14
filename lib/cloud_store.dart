@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 
@@ -31,12 +33,24 @@ class CloudStore implements PantryStore {
 
   Future<void> prepare(String timeZone) async {
     try {
-      await call('ensureProfile', {
-        'timeZone': timeZone,
-      }).timeout(const Duration(seconds: 8));
-    } catch (_) {
-      final cached = await _user.get(const GetOptions(source: Source.cache));
-      if (cached.get('accountState') != 'active') rethrow;
+      await functions
+          .httpsCallable('ensureProfile')
+          .call({'timeZone': timeZone})
+          .timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      await _requireCachedProfile();
+    } on FirebaseFunctionsException catch (error) {
+      if (error.code != 'unavailable' && error.code != 'deadline-exceeded') {
+        rethrow;
+      }
+      await _requireCachedProfile();
+    }
+  }
+
+  Future<void> _requireCachedProfile() async {
+    final cached = await _user.get(const GetOptions(source: Source.cache));
+    if (!cached.exists || cached.data()?['accountState'] != 'active') {
+      throw const PantryFailure('Connect to open this pantry.');
     }
   }
 

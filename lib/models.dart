@@ -45,12 +45,17 @@ String dateKey(DateTime date) =>
 
 enum ExpiryStatus { fresh, soon, today, expired, unknown }
 
-ExpiryStatus expiryStatus(String? expiryDate, DateTime today) {
-  if (expiryDate == null) return ExpiryStatus.unknown;
+int? daysUntilExpiry(String? expiryDate, DateTime today) {
+  if (expiryDate == null) return null;
   final date = DateTime.parse('${expiryDate}T00:00:00Z');
-  final days = date
+  return date
       .difference(DateTime.utc(today.year, today.month, today.day))
       .inDays;
+}
+
+ExpiryStatus expiryStatus(String? expiryDate, DateTime today) {
+  final days = daysUntilExpiry(expiryDate, today);
+  if (days == null) return ExpiryStatus.unknown;
   if (days < 0) return ExpiryStatus.expired;
   if (days == 0) return ExpiryStatus.today;
   if (days <= 3) return ExpiryStatus.soon;

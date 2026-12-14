@@ -72,7 +72,7 @@ class _PantryShellState extends State<PantryShell> {
             open: () {
               if (!mounted) return;
               Navigator.of(context).popUntil((route) => route.isFirst);
-              _showPantry('Use soon');
+              _showPantry('Reminder window');
             },
             foreground: () {
               if (!mounted) return;
@@ -83,7 +83,7 @@ class _PantryShellState extends State<PantryShell> {
                     label: 'View pantry',
                     onPressed: () {
                       Navigator.of(context).popUntil((route) => route.isFirst);
-                      _showPantry('Use soon');
+                      _showPantry('Reminder window');
                     },
                   ),
                 ),
@@ -285,6 +285,7 @@ class _PantryShellState extends State<PantryShell> {
                 store: widget.store,
                 today: today,
                 initialFilter: _pantryFilter,
+                reminderDays: preferences.leadDays,
               ),
               3 => ShoppingScreen(store: widget.store, stream: _shopping),
               4 => InsightsScreen(store: widget.store, localize: localize),
