@@ -1,0 +1,138 @@
+enum FoodUnit {
+  pieces('pcs'),
+  grams('g'),
+  kilograms('kg'),
+  milliliters('ml'),
+  liters('L');
+
+  const FoodUnit(this.label);
+  final String label;
+}
+
+const categories = [
+  'Produce',
+  'Dairy & eggs',
+  'Meat & fish',
+  'Grains',
+  'Other',
+];
+const locations = ['Pantry', 'Fridge', 'Freezer', 'Other'];
+
+int? parseAmount(String input, FoodUnit unit) {
+  final match = RegExp(r'^([0-9]{1,6})(?:\.([0-9]{1,3}))?$')
+      .firstMatch(input.trim());
+  if (match == null) return null;
+  final whole = int.parse(match[1]!);
+  final fraction = int.parse((match[2] ?? '').padRight(3, '0'));
+  if (unit == FoodUnit.pieces && fraction != 0) return null;
+  final amount = whole * 1000 + fraction;
+  return amount > 0 ? amount : null;
+}
+
+String amountText(int amount) {
+  final whole = amount ~/ 1000;
+  final fraction = amount % 1000;
+  if (fraction == 0) return '$whole';
+  return '$whole.${fraction.toString().padLeft(3, '0').replaceFirst(RegExp(r'0+$'), '')}';
+}
+
+String dateKey(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+enum ExpiryStatus { fresh, soon, today, expired, unknown }
+
+ExpiryStatus expiryStatus(String? expiryDate, DateTime today) {
+  if (expiryDate == null) return ExpiryStatus.unknown;
+  final date = DateTime.parse('${expiryDate}T00:00:00Z');
+  final days = date
+      .difference(DateTime.utc(today.year, today.month, today.day))
+      .inDays;
+  if (days < 0) return ExpiryStatus.expired;
+  if (days == 0) return ExpiryStatus.today;
+  if (days <= 3) return ExpiryStatus.soon;
+  return ExpiryStatus.fresh;
+}
+
+class PantryItem {
+  const PantryItem({
+    required this.id,
+    required this.name,
+    required this.amount,
+    required this.unit,
+    required this.category,
+    required this.location,
+    this.expiryDate,
+    this.version = 0,
+    this.state = 'active',
+  });
+
+  final String id;
+  final String name;
+  final int amount;
+  final FoodUnit unit;
+  final String category;
+  final String location;
+  final String? expiryDate;
+  final int version;
+  final String state;
+
+  String get quantity => '${amountText(amount)} ${unit.label}';
+  bool get active => state == 'active' && amount > 0;
+
+  PantryItem withStock({required int amount, required String state}) =>
+      PantryItem(
+        id: id,
+        name: name,
+        amount: amount,
+        unit: unit,
+        category: category,
+        location: location,
+        expiryDate: expiryDate,
+        version: version + 1,
+        state: state,
+      );
+
+  Json toJson() => {
+    'name': name,
+    'remainingMilliUnits': amount,
+    'unit': unit.name,
+    'category': category,
+    'location': location,
+    'expiryDate': expiryDate,
+    'version': version,
+    'state': state,
+  };
+
+  factory PantryItem.fromJson(String id, Json value) => PantryItem(
+    id: id,
+    name: value['name'] as String,
+    amount: value['remainingMilliUnits'] as int,
+    unit: FoodUnit.values.byName(value['unit'] as String),
+    category: value['category'] as String,
+    location: value['location'] as String,
+    expiryDate: value['expiryDate'] as String?,
+    version: value['version'] as int,
+    state: value['state'] as String,
+  );
+}
+
+typedef Json = Map<String, dynamic>;
+
+class PantryFailure implements Exception {
+  const PantryFailure(this.message);
+  final String message;
+}
+
+abstract class PantryStore {
+  Stream<List<PantryItem>> watchInventory();
+  Future<void> saveItem(PantryItem item);
+  Future<void> removeItem(PantryItem item);
+}
+
+List<PantryItem> orderInventory(Iterable<PantryItem> items) =>
+    items.toList()..sort((a, b) {
+      final expiry = (a.expiryDate ?? '9999').compareTo(b.expiryDate ?? '9999');
+      return expiry == 0
+          ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+          : expiry;
+    });

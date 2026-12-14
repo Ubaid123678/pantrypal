@@ -1,0 +1,48 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+
+import 'models.dart';
+
+class CloudStore implements PantryStore {
+  CloudStore({
+    required this.uid,
+    required this.firestore,
+    required this.functions,
+  });
+
+  final String uid;
+  final FirebaseFirestore firestore;
+  final FirebaseFunctions functions;
+
+  DocumentReference<Map<String, dynamic>> get _user =>
+      firestore.collection('users').doc(uid);
+
+  @override
+  Stream<List<PantryItem>> watchInventory() => _user
+      .collection('inventory')
+      .where('state', isEqualTo: 'active')
+      .snapshots()
+      .map(
+        (snapshot) => orderInventory(
+          snapshot.docs.map((doc) => PantryItem.fromJson(doc.id, doc.data())),
+        ),
+      );
+
+  Future<dynamic> call(String name, Json data) async {
+    try {
+      return (await functions.httpsCallable(name).call(data)).data;
+    } on FirebaseFunctionsException catch (error) {
+      throw PantryFailure(
+        error.message ?? 'This request failed. Please try again.',
+      );
+    }
+  }
+
+  @override
+  Future<void> saveItem(PantryItem item) async =>
+      call('saveInventory', {'batchId': item.id, ...item.toJson()});
+
+  @override
+  Future<void> removeItem(PantryItem item) async =>
+      call('removeInventory', {'batchId': item.id, 'version': item.version});
+}

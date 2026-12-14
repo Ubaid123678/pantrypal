@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verifiedOwner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+    }
+    function active(uid) {
+      return verifiedOwner(uid)
+        && get(/databases/$(database)/documents/users/$(uid)).data.accountState == 'active';
+    }
+    match /users/{uid} {
+      allow get: if verifiedOwner(uid) && resource.data.accountState == 'active';
+      match /inventory/{batchId} {
+        allow read: if active(uid);
+      }
+      match /shopping/{itemId} {
+        allow read: if active(uid);
+      }
+      match /activity/{eventId} {
+        allow read: if active(uid);
+      }
+    }
+  }
+}

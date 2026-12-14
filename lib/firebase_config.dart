@@ -29,11 +29,13 @@ class FirebaseConfig {
 
   static FirebaseOptions get options {
     if (emulator) {
-      final platform = switch (defaultTargetPlatform) {
-        TargetPlatform.android => 'android',
-        TargetPlatform.iOS || TargetPlatform.macOS => 'ios',
-        _ => 'web',
-      };
+      final platform = kIsWeb
+          ? 'web'
+          : switch (defaultTargetPlatform) {
+              TargetPlatform.android => 'android',
+              TargetPlatform.iOS || TargetPlatform.macOS => 'ios',
+              _ => 'web',
+            };
       return FirebaseOptions(
         apiKey: 'demo-api-key',
         appId: '1:1234567890:$platform:1234567890abcdef',

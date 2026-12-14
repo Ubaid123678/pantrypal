@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase local development
+/functions/node_modules/
+/functions/lib/
+/functions/.env*
+/functions/.secret.local
+/.firebase/
