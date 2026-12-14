@@ -1,17 +1,16 @@
-# pantrypal
+# PantryPal
 
-A new Flutter project.
+PantryPal is a planned Flutter app for tracking groceries, using food before its recorded expiry, and understanding household food waste.
 
-## Getting Started
+The repository currently contains the Flutter starter and the [product requirements draft](docs/PRD.md). The draft covers the 16 MVP screens, grocery and recipe workflows, Firebase and Gemini architecture, database design, and release checks.
 
-This project is a starting point for a Flutter application.
+## Run the starter
 
-A few resources to get you started if this is your first Flutter project:
+Use a Flutter SDK compatible with the Dart constraint in `pubspec.yaml`.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```sh
+flutter pub get
+flutter run
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Run the baseline checks with `flutter analyze` and `flutter test`.
