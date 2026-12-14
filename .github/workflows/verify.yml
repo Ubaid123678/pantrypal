@@ -1,0 +1,47 @@
+name: Verify PantryPal
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter
+        run: |
+          git clone --depth 1 --branch 3.50.3 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze --no-pub
+      - run: flutter test --no-pub --concurrency=1
+
+  firebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --prefix functions
+      - run: npm run build --prefix functions
+      - name: Run Firebase smoke test
+        env:
+          FUNCTIONS_DISCOVERY_TIMEOUT: 60
+        run: |
+          printf 'GEMINI_API_KEY=emulator-placeholder\n' > functions/.secret.local
+          npx --yes firebase-tools@15.39.0 emulators:exec --project demo-pantrypal --only auth,firestore,functions "node scripts/firebase-smoke.mjs"
