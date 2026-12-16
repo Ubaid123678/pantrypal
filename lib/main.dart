@@ -68,13 +68,17 @@ Future<void> main() async {
         (authOnly || (!FirebaseConfig.enabled && !enableNativeCloud))) {
       final timeZone = await deviceZone();
       final preferences = SharedPreferencesAsync();
+      final accountStores = <String, LocalStore>{};
       runApp(
         PantryPalApp(
           auth: auth,
-          accountStore: (uid) => LocalStore(
-            preferences,
-            timeZone: timeZone,
-            accountId: '${app.options.projectId}.$uid',
+          accountStore: (uid) => accountStores.putIfAbsent(
+            uid,
+            () => LocalStore(
+              preferences,
+              timeZone: timeZone,
+              accountId: '${app.options.projectId}.$uid',
+            ),
           ),
         ),
       );
