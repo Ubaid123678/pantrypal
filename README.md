@@ -11,7 +11,13 @@ flutter pub get
 flutter run
 ```
 
-Choose **Open local pantry** to try the complete grocery workflow with data stored on the device. Local mode uses a small recipe catalog. Firebase mode enables email accounts, cloud sync, Gemini suggestions, and expiry push notifications.
+Choose **Open local pantry** to try the grocery workflow with data stored on the device and a small sample recipe catalog.
+
+## Android email sign-in on Spark
+
+Download the configuration for Android package `io.compiledtech.pantrypal` and save it as `android/app/google-services.json`. Enable Email/Password in Firebase Authentication. Run `flutter run` on Android to use Firebase signup, verification, sign-in, and password reset. After verification, each account opens its own pantry on that device.
+
+The Google Services Gradle plugin reads the local configuration. FlutterFire supplies the Firebase SDK dependencies. For an Android app configured this way, enable the cloud pantry with `--dart-define=FIREBASE_CLOUD_PANTRY=true` after deploying the backend. Builds that pass Firebase options through Dart defines can set `FIREBASE_AUTH_ONLY=true` to use email accounts with local pantry data.
 
 ## Run Firebase locally
 

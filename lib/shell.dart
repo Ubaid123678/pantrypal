@@ -17,6 +17,7 @@ class PantryShell extends StatefulWidget {
     required this.store,
     this.prepare,
     this.email,
+    this.local = false,
     this.signOut,
     this.notifications,
     this.deleteAccount,
@@ -25,6 +26,7 @@ class PantryShell extends StatefulWidget {
   final PantryStore store;
   final Future<void> Function()? prepare;
   final String? email;
+  final bool local;
   final Future<void> Function()? signOut;
   final NotificationSession Function()? notifications;
   final Future<void> Function(String password)? deleteAccount;
@@ -122,6 +124,7 @@ class _PantryShellState extends State<PantryShell> {
           store: widget.store,
           current: preferences,
           email: widget.email,
+          local: widget.local || widget.email == null,
           notifications: _notifications,
           signOut: widget.signOut == null ? null : _signOut,
           deleteAccount: widget.deleteAccount,
@@ -295,7 +298,7 @@ class _PantryShellState extends State<PantryShell> {
                 items: items,
                 today: today,
                 preselect: _recipeSelection,
-                local: widget.email == null,
+                local: widget.local || widget.email == null,
               ),
               _ => const SizedBox.shrink(),
             },

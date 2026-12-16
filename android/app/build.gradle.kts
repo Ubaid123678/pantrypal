@@ -6,6 +6,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val signingPropertiesFile = rootProject.file("key.properties")
 val releaseSigning = Properties().apply {
     if (signingPropertiesFile.isFile) {

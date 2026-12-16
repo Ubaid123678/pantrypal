@@ -33,8 +33,12 @@ class _LocalData {
 }
 
 class LocalStore implements PantryStore {
-  LocalStore(this._preferences, {String timeZone = 'UTC'})
-    : _defaults = PantryPreferences(timeZone: timeZone);
+  LocalStore(this._preferences, {String timeZone = 'UTC', String? accountId})
+    : _defaults = PantryPreferences(timeZone: timeZone),
+      _key = accountId == null
+          ? 'pantrypal.local.v2'
+          : 'pantrypal.account.$accountId.v1',
+      _inventoryKey = accountId == null ? 'pantrypal.local.inventory.v1' : null;
   final PantryPreferences _defaults;
 
   @override
@@ -52,13 +56,15 @@ class LocalStore implements PantryStore {
   final SharedPreferencesAsync _preferences;
   final _events = StreamController<_LocalData>.broadcast();
   Future<void> _queue = Future.value();
-  static const _key = 'pantrypal.local.v2';
-  static const _inventoryKey = 'pantrypal.local.inventory.v1';
+  final String _key;
+  final String? _inventoryKey;
 
   Future<_LocalData> _load() async {
     final raw = await _preferences.getString(_key);
     if (raw == null) {
-      final legacy = await _preferences.getString(_inventoryKey);
+      final legacyKey = _inventoryKey;
+      if (legacyKey == null) return _LocalData();
+      final legacy = await _preferences.getString(legacyKey);
       if (legacy == null) return _LocalData();
       return _LocalData(
         inventory: (jsonDecode(legacy) as Json).map(

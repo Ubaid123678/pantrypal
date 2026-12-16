@@ -103,6 +103,25 @@ void main() {
   );
 
   test(
+    'keep each signed-in pantry separate from guests and other accounts',
+    () async {
+      final preferences = MemoryPreferences();
+      final guest = LocalStore(preferences);
+      final first = LocalStore(preferences, accountId: 'project.user-first');
+      final second = LocalStore(preferences, accountId: 'project.user-second');
+
+      await guest.saveItem(eggs);
+      expect(await first.watchInventory().first, isEmpty);
+      await first.saveItem(eggs);
+      expect(await second.watchInventory().first, isEmpty);
+      expect((await guest.watchInventory().first).single.id, eggs.id);
+
+      final restored = LocalStore(preferences, accountId: 'project.user-first');
+      expect((await restored.watchInventory().first).single.id, eggs.id);
+    },
+  );
+
+  test(
     'suggest three sample meals using eggs, potatoes, onions and tomatoes',
     () async {
       final store = LocalStore(MemoryPreferences());

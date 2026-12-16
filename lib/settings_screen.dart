@@ -13,6 +13,7 @@ class SettingsScreen extends StatefulWidget {
     required this.store,
     required this.current,
     this.email,
+    this.local = false,
     this.notifications,
     this.signOut,
     this.deleteAccount,
@@ -20,6 +21,7 @@ class SettingsScreen extends StatefulWidget {
   final PantryStore store;
   final PantryPreferences current;
   final String? email;
+  final bool local;
   final NotificationSession? notifications;
   final Future<void> Function()? signOut;
   final Future<void> Function(String password)? deleteAccount;
@@ -99,7 +101,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.account_circle_outlined),
           title: Text(widget.email ?? 'Local pantry'),
-          subtitle: widget.email == null
+          subtitle: widget.local
               ? const Text('Data is stored on this device.')
               : null,
         ),
@@ -111,7 +113,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           trailing: const Icon(Icons.chevron_right),
           onTap: _busy ? null : _chooseZone,
         ),
-        if (widget.email != null) ...[
+        if (!widget.local && widget.email != null) ...[
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Expiry reminders'),

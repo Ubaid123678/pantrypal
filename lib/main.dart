@@ -1,5 +1,6 @@
 import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -21,7 +22,7 @@ import 'theme.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   tz.initializeTimeZones();
-  if (!FirebaseConfig.enabled) {
+  Future<void> openLocalPantry() async {
     runApp(
       PantryPalApp(
         localStore: LocalStore(
@@ -30,10 +31,55 @@ Future<void> main() async {
         ),
       ),
     );
+  }
+
+  final isAndroid = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  if (!FirebaseConfig.enabled && !isAndroid) {
+    await openLocalPantry();
     return;
   }
   try {
-    await Firebase.initializeApp(options: FirebaseConfig.options);
+    final FirebaseApp app;
+    if (FirebaseConfig.enabled) {
+      app = await Firebase.initializeApp(
+        name: FirebaseConfig.emulator && isAndroid
+            ? 'pantrypal-emulator'
+            : null,
+        options: FirebaseConfig.options,
+      );
+    } else {
+      try {
+        app = await Firebase.initializeApp();
+      } on PlatformException catch (error) {
+        if (error.message?.contains(
+              'Failed to load FirebaseOptions from resource',
+            ) !=
+            true) {
+          rethrow;
+        }
+        await openLocalPantry();
+        return;
+      }
+    }
+    final auth = FirebaseAuth.instanceFor(app: app);
+    const authOnly = bool.fromEnvironment('FIREBASE_AUTH_ONLY');
+    const enableNativeCloud = bool.fromEnvironment('FIREBASE_CLOUD_PANTRY');
+    if (!FirebaseConfig.emulator &&
+        (authOnly || (!FirebaseConfig.enabled && !enableNativeCloud))) {
+      final timeZone = await deviceZone();
+      final preferences = SharedPreferencesAsync();
+      runApp(
+        PantryPalApp(
+          auth: auth,
+          accountStore: (uid) => LocalStore(
+            preferences,
+            timeZone: timeZone,
+            accountId: '${app.options.projectId}.$uid',
+          ),
+        ),
+      );
+      return;
+    }
     if (!FirebaseConfig.emulator &&
         const bool.fromEnvironment('FIREBASE_APP_CHECK')) {
       await FirebaseAppCheck.instance.activate(
@@ -41,9 +87,9 @@ Future<void> main() async {
         providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
       );
     }
-    final auth = FirebaseAuth.instance;
-    final firestore = FirebaseFirestore.instance;
+    final firestore = FirebaseFirestore.instanceFor(app: app);
     final functions = FirebaseFunctions.instanceFor(
+      app: app,
       region: FirebaseConfig.region,
     );
     if (FirebaseConfig.emulator) {
@@ -71,12 +117,14 @@ class PantryPalApp extends StatelessWidget {
     this.auth,
     this.localStore,
     this.cloudStore,
+    this.accountStore,
     this.startupFailed = false,
   });
 
   final FirebaseAuth? auth;
   final PantryStore? localStore;
   final CloudStore Function(String uid)? cloudStore;
+  final PantryStore Function(String uid)? accountStore;
   final bool startupFailed;
 
   @override
@@ -98,7 +146,16 @@ class PantryPalApp extends StatelessWidget {
               auth: auth,
               signedIn: (user) {
                 final store = cloudStore?.call(user.uid);
-                if (store == null) return const SizedBox.shrink();
+                if (store == null) {
+                  final account = accountStore?.call(user.uid);
+                  if (account == null) return const SizedBox.shrink();
+                  return PantryShell(
+                    store: account,
+                    email: user.email,
+                    signOut: auth?.signOut,
+                    local: true,
+                  );
+                }
                 return PantryShell(
                   store: store,
                   email: user.email,

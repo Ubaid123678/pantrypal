@@ -48,6 +48,7 @@ app.*.map.json
 .widget_preview/
 
 # Firebase local development
+/android/app/google-services.json
 /functions/node_modules/
 /functions/lib/
 /functions/.env*
