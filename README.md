@@ -13,22 +13,32 @@ flutter run
 
 Choose **Open local pantry** to try the grocery workflow with data stored on the device and a small sample recipe catalog.
 
-## Android email sign-in on Spark
+If Flutter reports a Windows desktop symlink error while preparing an Android build, set `$env:FLUTTER_WINDOWS = 'false'` in the current PowerShell session and rerun `flutter pub get` before launching the app. This lets Flutter finish generating the Android plugin registrant.
 
-Download the configuration for Android package `io.compiledtech.pantrypal` and save it as `android/app/google-services.json`. Enable Email/Password in Firebase Authentication. Run `flutter run` on Android to use Firebase signup, verification, sign-in, and password reset. After verification, each account opens its own pantry on that device.
+## Semester demo on Spark
+
+The master Firebase project is `pantrypal-849b6`. It uses the free Spark plan with Email/Password authentication and a Standard Firestore database in `us-central1`.
+
+Download the configuration for Android package `io.compiledtech.pantrypal` and save it as `android/app/google-services.json`. Open the Android virtual device in Android Studio, then run `flutter run`. Choose **Open local pantry** for a demo without an account. Choose **Create account** or **Sign in** to demonstrate Firebase Authentication. Verified accounts on this build have their own pantry data on the device.
+
+The Spark app uses local pantry data and sample recipes. To demonstrate Firestore writes, account isolation, and callable functions without paid infrastructure, use the Firebase Emulator Suite below. The cloud deployment described later requires billing.
 
 The Google Services Gradle plugin reads the local configuration. FlutterFire supplies the Firebase SDK dependencies. For an Android app configured this way, enable the cloud pantry with `--dart-define=FIREBASE_CLOUD_PANTRY=true` after deploying the backend. Builds that pass Firebase options through Dart defines can set `FIREBASE_AUTH_ONLY=true` to use email accounts with local pantry data.
 
 ## Run Firebase locally
 
-Install Node 22, Java 21 or newer, and the Firebase CLI. Build and start the Firebase emulators from the repository root:
+Install Node 22, Java 21 or newer, and the Firebase CLI. On Windows, run these commands in PowerShell from the repository root.
 
-```sh
-npm ci --prefix functions
-npm run build --prefix functions
-printf 'GEMINI_API_KEY=emulator-placeholder\n' > functions/.secret.local
-firebase emulators:start --project demo-pantrypal --only auth,firestore,functions
+```powershell
+npm.cmd ci --prefix functions
+npm.cmd run build --prefix functions
+if (-not (Test-Path 'functions/.secret.local')) {
+  Set-Content 'functions/.secret.local' 'GEMINI_API_KEY=emulator-placeholder' -Encoding ascii
+}
+firebase.cmd emulators:start --project demo-pantrypal --only 'auth,firestore,functions'
 ```
+
+On macOS and Linux, use `npm` and `firebase` and create `functions/.secret.local` with the same placeholder line.
 
 In another terminal:
 
@@ -38,7 +48,7 @@ flutter run --dart-define=FIREBASE_EMULATOR=true
 
 The Android emulator connects via `10.0.2.2`. Set `FIREBASE_EMULATOR_HOST` with a Dart define for other device setups. Chrome can run the emulator build with `flutter run -d chrome --dart-define=FIREBASE_EMULATOR=true`. For email verification, open the action link printed by the Auth emulator, then select **Check verification** in PantryPal. The Firebase emulator UI runs on port 4000.
 
-Use an actual Gemini key in `functions/.secret.local` and set the model ID in `functions/.env.local` only when you intend to call the live Gemini API. The emulator uses local test accounts and Firestore data. FCM device delivery requires a configured Firebase project.
+Use an actual Gemini key in `functions/.secret.local` and set the model ID in `functions/.env.local` only when you intend to call the live Gemini API. The placeholder supports the backend smoke test. Use the local pantry for a demo with sample recipes. The Firebase Emulator Suite uses test accounts and local Firestore data. FCM device delivery requires a deployed Firebase backend.
 
 ## Configure a cloud environment
 

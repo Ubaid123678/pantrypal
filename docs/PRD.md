@@ -6,7 +6,7 @@
 
 PantryPal helps the person responsible for groceries see what is already at home, use food before its recorded expiry date, plan the next shop, and understand what actually gets discarded. The repeatable loop is **add groceries → check what needs attention → cook or plan a meal → record what was used or discarded → review the next shopping list**.
 
-The baseline is a Flutter counter starter with a widget smoke test and generated platform scaffolding. The app entry point and test use the existing `material_ui` package. There is no PantryPal UI, Firebase configuration, application data, or Gemini integration in the baseline. The first development milestone should prove the grocery workflow end to end. Scheduled reminders and AI add cloud billing, platform setup, and edge cases around expiry and retries.
+The original baseline was a Flutter counter starter. The repository now includes the PantryPal screens, the device-local grocery workflow and sample recipe catalog, Firebase email accounts, and a TypeScript backend for cloud storage, reminders, deletion, and Gemini recipes. The semester build uses Spark for live email authentication and the Firebase Emulator Suite for backend verification. See the [setup guide](../README.md) for both demo modes. Scheduled cloud reminders, Gemini, and physical-device push delivery remain release validation items.
 
 | Audience | Main need |
 | --- | --- |
@@ -24,8 +24,8 @@ The MVP has **16 screens**. The bottom bar has five destinations: Home, Pantry, 
 
 | # | Screen | Layout and primary behavior |
 | --- | --- | --- |
-| 1 | Welcome | A food illustration, one short explanation, and buttons for Create account and Sign in. A loading gate restores an existing session before showing Welcome. |
-| 2 | Create account | Email and password fields, password visibility toggle, validation, and a link to sign in. Successful registration sends a verification email. |
+| 1 | Welcome | The PantryPal mark, a food photograph, and actions for Create account and Sign in. A loading gate restores an existing session before showing Welcome. The semester build also offers an account-free local pantry. |
+| 2 | Create account | First name, last name, email, password, and password confirmation. Successful registration saves the full name to the Firebase Auth display profile and sends a verification email. |
 | 3 | Sign in | Email and password, password reset link, and clear network or credential feedback. Verified accounts go to Home. |
 | 4 | Reset password | Email entry and a generic confirmation to avoid exposing whether an account exists. The email link leads through Firebase’s reset flow. |
 | 5 | Verify email | Shows the email address, Resend, Check verification, and Sign out. Check verification refreshes the Firebase user and session. |
