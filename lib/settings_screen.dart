@@ -13,6 +13,7 @@ class SettingsScreen extends StatefulWidget {
     required this.store,
     required this.current,
     this.email,
+    this.displayName,
     this.local = false,
     this.notifications,
     this.signOut,
@@ -21,6 +22,7 @@ class SettingsScreen extends StatefulWidget {
   final PantryStore store;
   final PantryPreferences current;
   final String? email;
+  final String? displayName;
   final bool local;
   final NotificationSession? notifications;
   final Future<void> Function()? signOut;
@@ -97,21 +99,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     appBar: AppBar(title: const Text('Settings')),
     body: PageBody(
       children: [
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.account_circle_outlined),
-          title: Text(widget.email ?? 'Local pantry'),
-          subtitle: widget.local
-              ? const Text('Data is stored on this device.')
-              : null,
+        const SectionHeading('Profile'),
+        Card(
+          child: ListTile(
+            leading: const PantryIcon(Icons.person_outline),
+            title: Text(widget.displayName ?? widget.email ?? 'Local pantry'),
+            subtitle:
+                widget.local ||
+                    (widget.displayName != null && widget.email != null)
+                ? Text(
+                    [
+                      if (widget.displayName != null && widget.email != null)
+                        widget.email!,
+                      if (widget.local) 'Data is stored on this device.',
+                    ].join('\n'),
+                  )
+                : null,
+          ),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.public),
-          title: const Text('Pantry time zone'),
-          subtitle: Text(_zone),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: _busy ? null : _chooseZone,
+        const SizedBox(height: 22),
+        const SectionHeading('Pantry preferences'),
+        Card(
+          child: ListTile(
+            leading: const PantryIcon(Icons.public),
+            title: const Text('Pantry time zone'),
+            subtitle: Text(_zone),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _busy ? null : _chooseZone,
+          ),
         ),
         if (!widget.local && widget.email != null) ...[
           SwitchListTile(

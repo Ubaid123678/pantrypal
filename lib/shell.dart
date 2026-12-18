@@ -17,6 +17,7 @@ class PantryShell extends StatefulWidget {
     required this.store,
     this.prepare,
     this.email,
+    this.displayName,
     this.local = false,
     this.signOut,
     this.notifications,
@@ -26,6 +27,7 @@ class PantryShell extends StatefulWidget {
   final PantryStore store;
   final Future<void> Function()? prepare;
   final String? email;
+  final String? displayName;
   final bool local;
   final Future<void> Function()? signOut;
   final NotificationSession Function()? notifications;
@@ -124,6 +126,7 @@ class _PantryShellState extends State<PantryShell> {
           store: widget.store,
           current: preferences,
           email: widget.email,
+          displayName: widget.displayName,
           local: widget.local || widget.email == null,
           notifications: _notifications,
           signOut: widget.signOut == null ? null : _signOut,
@@ -211,7 +214,7 @@ class _PantryShellState extends State<PantryShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_tab == 0 ? 'PantryPal' : labels[_tab]),
+        title: _tab == 0 ? const PantryBrand() : Text(labels[_tab]),
         actions: [
           if (_tab == 0)
             IconButton(
@@ -236,9 +239,56 @@ class _PantryShellState extends State<PantryShell> {
           ? const Center(child: CircularProgressIndicator())
           : switch (_tab) {
               0 => PageBody(
+                bottomPadding: 92,
                 children: [
-                  HomeIntro(inStock: inStock, soon: soon.length),
-                  const SizedBox(height: 10),
+                  HomeIntro(
+                    inStock: inStock,
+                    soon: soon.length,
+                    displayName: widget.displayName,
+                  ),
+                  const SizedBox(height: 22),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Use soon',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    trailing: soon.isEmpty
+                        ? null
+                        : TextButton(
+                            onPressed: () => _showPantry('Use soon'),
+                            child: const Text('View all'),
+                          ),
+                  ),
+                  if (soon.isEmpty)
+                    Card(
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: leafColor,
+                          foregroundColor: gardenColor,
+                          child: Icon(Icons.eco_outlined),
+                        ),
+                        title: Text(
+                          items.isEmpty
+                              ? 'Your pantry is empty'
+                              : 'You’re all caught up',
+                        ),
+                        subtitle: Text(
+                          items.isEmpty
+                              ? 'Add your first grocery item to track its expiry.'
+                              : 'No items are due in the next three days.',
+                        ),
+                      ),
+                    ),
+                  for (final item in soon.take(4)) ...[
+                    const SizedBox(height: 8),
+                    PantryRow(
+                      item: item,
+                      today: today,
+                      onTap: () => openItem(context, widget.store, item, today),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
                   OutlinedButton.icon(
                     onPressed: () => setState(() {
                       _recipeSelection = soon
@@ -251,35 +301,6 @@ class _PantryShellState extends State<PantryShell> {
                     icon: const Icon(Icons.restaurant_menu),
                     label: const Text('Find recipes'),
                   ),
-                  const SizedBox(height: 22),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Use soon',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      if (soon.isNotEmpty)
-                        TextButton(
-                          onPressed: () => _showPantry('Use soon'),
-                          child: const Text('View all'),
-                        ),
-                    ],
-                  ),
-                  if (items.isEmpty)
-                    const Text(
-                      'Add your first grocery item to start tracking your pantry.',
-                    ),
-                  if (items.isNotEmpty && soon.isEmpty)
-                    const Text('No items are due in the next three days.'),
-                  for (final item in soon.take(4)) ...[
-                    const SizedBox(height: 8),
-                    PantryRow(
-                      item: item,
-                      today: today,
-                      onTap: () => openItem(context, widget.store, item, today),
-                    ),
-                  ],
                 ],
               ),
               1 => PantryScreen(
@@ -314,9 +335,14 @@ class _PantryShellState extends State<PantryShell> {
         onDestinationSelected: (index) =>
             index == 1 ? _showPantry() : setState(() => _tab = index),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), label: 'Home'),
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home),
+            label: 'Home',
+          ),
           NavigationDestination(
             icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2),
             label: 'Pantry',
           ),
           NavigationDestination(
@@ -325,6 +351,7 @@ class _PantryShellState extends State<PantryShell> {
           ),
           NavigationDestination(
             icon: Icon(Icons.shopping_basket_outlined),
+            selectedIcon: Icon(Icons.shopping_basket),
             label: 'Shopping',
           ),
           NavigationDestination(
@@ -338,34 +365,105 @@ class _PantryShellState extends State<PantryShell> {
 }
 
 class HomeIntro extends StatelessWidget {
-  const HomeIntro({super.key, required this.inStock, required this.soon});
+  const HomeIntro({
+    super.key,
+    required this.inStock,
+    required this.soon,
+    this.displayName,
+  });
   final int inStock;
   final int soon;
+  final String? displayName;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (displayName case final name? when name.trim().isNotEmpty) ...[
+        Text(
+          'Hello, $name',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(color: gardenColor),
+        ),
+        const SizedBox(height: 6),
+      ],
+      Semantics(
+        header: true,
+        child: Text(
+          'What needs using?',
+          style: Theme.of(context).textTheme.displaySmall,
+        ),
+      ),
+      const SizedBox(height: 16),
+      const PantryArtwork(asset: 'assets/pantry-harvest.jpg', height: 156),
+      const SizedBox(height: 14),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: _HomeCount(
+              count: inStock,
+              label: 'In stock',
+              icon: Icons.inventory_2_outlined,
+              background: leafColor,
+              foreground: gardenColor,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: _HomeCount(
+              count: soon,
+              label: 'Due soon',
+              icon: Icons.schedule_outlined,
+              background: const Color(0xffffe9bd),
+              foreground: const Color(0xff694200),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _HomeCount extends StatelessWidget {
+  const _HomeCount({
+    required this.count,
+    required this.label,
+    required this.icon,
+    required this.background,
+    required this.foreground,
+  });
+
+  final int count;
+  final String label;
+  final IconData icon;
+  final Color background;
+  final Color foreground;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: gardenColor,
-      borderRadius: BorderRadius.circular(24),
+      color: background,
+      borderRadius: BorderRadius.circular(18),
     ),
     child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.eco_outlined, color: Color(0xffd3edcc), size: 30),
-          const SizedBox(height: 16),
-          Text(
-            'What needs using?',
-            style: Theme.of(context).textTheme.headlineMedium
-                ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '$inStock in stock  ·  $soon use soon',
-            style: const TextStyle(color: Color(0xffd3edcc)),
-          ),
-        ],
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Semantics(
+        label: '$count $label',
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: foreground, size: 20),
+            const SizedBox(height: 7),
+            Text(
+              '$count',
+              style: Theme.of(context).textTheme.headlineSmall
+                  ?.copyWith(color: foreground),
+            ),
+            Text(label, style: TextStyle(color: foreground)),
+          ],
+        ),
       ),
     ),
   );

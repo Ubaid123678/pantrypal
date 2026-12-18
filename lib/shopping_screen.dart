@@ -24,8 +24,21 @@ class ShoppingScreen extends StatelessWidget {
           return const Center(child: CircularProgressIndicator());
         }
         final items = snapshot.data ?? const <ShoppingItem>[];
+        final remaining = items.where((item) => !item.checked).length;
         return PageBody(
           children: [
+            Card(
+              color: leafColor,
+              child: ListTile(
+                leading: const PantryIcon(Icons.shopping_basket_outlined),
+                title: Text(
+                  '$remaining to buy',
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                subtitle: Text('${items.length - remaining} purchased'),
+              ),
+            ),
+            const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: () => _edit(context),
               icon: const Icon(Icons.add),
@@ -33,16 +46,21 @@ class ShoppingScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             if (items.isEmpty)
-              const Text('Add something to bring home on your next shop.'),
-            for (final checked in [false, true]) ...[
-              if (items.any((item) => item.checked == checked))
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Text(
-                    checked ? 'Purchased' : 'To buy',
-                    style: Theme.of(context).textTheme.titleLarge,
+              const Card(
+                child: ListTile(
+                  leading: Icon(
+                    Icons.shopping_basket_outlined,
+                    color: gardenColor,
+                  ),
+                  title: Text('Your shopping list is empty'),
+                  subtitle: Text(
+                    'Add something to bring home on your next shop.',
                   ),
                 ),
+              ),
+            for (final checked in [false, true]) ...[
+              if (items.any((item) => item.checked == checked))
+                SectionHeading(checked ? 'Purchased' : 'To buy'),
               for (final item in items.where((item) => item.checked == checked))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),

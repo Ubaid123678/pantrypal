@@ -53,7 +53,13 @@ class _PantryScreenState extends State<PantryScreen> {
       };
     }).toList();
     return PageBody(
+      bottomPadding: 92,
       children: [
+        SectionHeading(
+          'Grocery batches',
+          description:
+              '${widget.items.length} ${widget.items.length == 1 ? 'batch' : 'batches'} in your pantry',
+        ),
         TextField(
           controller: _searchField,
           onChanged: (value) =>
@@ -83,10 +89,25 @@ class _PantryScreenState extends State<PantryScreen> {
         ),
         const SizedBox(height: 16),
         if (items.isEmpty)
-          Text(
-            widget.items.isEmpty
-                ? 'Your pantry is empty. Add your first grocery item.'
-                : 'No items match this search.',
+          Card(
+            child: ListTile(
+              leading: Icon(
+                widget.items.isEmpty
+                    ? Icons.inventory_2_outlined
+                    : Icons.search_off,
+                color: gardenColor,
+              ),
+              title: Text(
+                widget.items.isEmpty
+                    ? 'Your pantry is empty'
+                    : 'No matching items',
+              ),
+              subtitle: Text(
+                widget.items.isEmpty
+                    ? 'Add your first grocery item.'
+                    : 'Try another search or clear your filters.',
+              ),
+            ),
           ),
         if (items.isEmpty && widget.items.isNotEmpty)
           TextButton(
@@ -136,15 +157,13 @@ class PantryRow extends StatelessWidget {
   Widget build(BuildContext context) => Card(
     child: ListTile(
       onTap: onTap,
-      leading: CircleAvatar(
-        child: Icon(switch (item.category) {
-          'Produce' => Icons.eco_outlined,
-          'Dairy & eggs' => Icons.egg_outlined,
-          'Meat & fish' => Icons.set_meal_outlined,
-          'Grains' => Icons.grain,
-          _ => Icons.inventory_2_outlined,
-        }),
-      ),
+      leading: PantryIcon(switch (item.category) {
+        'Produce' => Icons.eco_outlined,
+        'Dairy & eggs' => Icons.egg_outlined,
+        'Meat & fish' => Icons.set_meal_outlined,
+        'Grains' => Icons.grain,
+        _ => Icons.inventory_2_outlined,
+      }),
       title: Text(item.name),
       subtitle: Text('${item.quantity} · ${item.location}'),
       trailing: ExpiryLabel(date: item.expiryDate, today: today),
@@ -237,6 +256,8 @@ class ItemDetail extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const PantryIcon(Icons.inventory_2_outlined),
+                const SizedBox(height: 12),
                 Text(
                   item.quantity,
                   style: Theme.of(context).textTheme.headlineLarge,

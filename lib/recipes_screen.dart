@@ -93,6 +93,8 @@ class _RecipesScreenState extends State<RecipesScreen> {
         .toList();
     return PageBody(
       children: [
+        const PantryArtwork(asset: 'assets/recipe-table.jpg', height: 170),
+        const SizedBox(height: 18),
         Text(
           'Cook with what you have',
           style: Theme.of(context).textTheme.headlineSmall,
@@ -104,8 +106,21 @@ class _RecipesScreenState extends State<RecipesScreen> {
               : 'Select up to 12 pantry batches for Gemini recipe ideas.',
         ),
         const SizedBox(height: 16),
+        if (items.isNotEmpty)
+          SectionHeading(
+            'Choose ingredients',
+            description: '${selected.length} of 12 selected',
+          ),
         if (items.isEmpty)
-          const Text('Add ingredients to your pantry to see recipe ideas.'),
+          const Card(
+            child: ListTile(
+              leading: Icon(Icons.inventory_2_outlined, color: gardenColor),
+              title: Text('No ingredients available'),
+              subtitle: Text(
+                'Add ingredients to your pantry to see recipe ideas.',
+              ),
+            ),
+          ),
         for (final item in items)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -183,7 +198,7 @@ class RecipeSuggestions extends StatelessWidget {
         for (final recipe in recipes) ...[
           Card(
             child: ListTile(
-              leading: const CircleAvatar(child: Icon(Icons.restaurant_menu)),
+              leading: const PantryIcon(Icons.restaurant_menu),
               title: Text(recipe.title),
               subtitle: Text(
                 '${recipe.minutes} min · ${recipe.servings} servings\n'
@@ -333,15 +348,17 @@ class _RecipeDetailState extends State<RecipeDetail> {
               .toList();
           return PageBody(
             children: [
-              Text(
-                '${recipe.minutes} minutes · ${recipe.servings} servings',
-                style: Theme.of(context).textTheme.titleMedium,
+              Card(
+                color: leafColor,
+                child: ListTile(
+                  leading: const PantryIcon(Icons.restaurant_menu),
+                  title: Text(
+                    '${recipe.minutes} minutes · ${recipe.servings} servings',
+                  ),
+                ),
               ),
               const SizedBox(height: 18),
-              Text(
-                'Ingredients',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+              const SectionHeading('Ingredients'),
               for (final item in recipe.ingredients)
                 ListTile(
                   leading: Icon(
@@ -365,9 +382,21 @@ class _RecipeDetailState extends State<RecipeDetail> {
                   ),
                 ),
               const SizedBox(height: 18),
-              Text('Steps', style: Theme.of(context).textTheme.titleLarge),
+              const SectionHeading('Steps'),
               for (final (index, step) in recipe.steps.indexed)
-                ListTile(leading: Text('${index + 1}'), title: Text(step)),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Card(
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: leafColor,
+                        foregroundColor: gardenColor,
+                        child: Text('${index + 1}'),
+                      ),
+                      title: Text(step),
+                    ),
+                  ),
+                ),
               if (used.isNotEmpty)
                 FilledButton(
                   onPressed: _recorded

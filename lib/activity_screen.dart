@@ -244,6 +244,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
         ..sort((a, b) => b.value.compareTo(a.value));
       return PageBody(
         children: [
+          const SectionHeading('Food use and waste'),
           SegmentedButton<int>(
             segments: const [
               ButtonSegment(value: 7, label: Text('7 days')),
@@ -261,20 +262,41 @@ class _InsightsScreenState extends State<InsightsScreen> {
           else if (snapshot.connectionState == ConnectionState.waiting)
             const LinearProgressIndicator()
           else if (events.isEmpty)
-            const Text('Record use or waste to see trends here.')
+            const Card(
+              child: ListTile(
+                leading: PantryIcon(Icons.insights_outlined),
+                title: Text('No activity for this period'),
+                subtitle: Text('Record use or waste to see trends here.'),
+              ),
+            )
           else ...[
-            Text(
-              '$used used · $wasted wasted',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 10),
-            LinearProgressIndicator(
-              value: wasted / events.length,
-              semanticsLabel:
-                  '$wasted waste logs out of ${events.length} activity logs',
-            ),
-            Text(
-              '${(100 * wasted / events.length).round()}% of recorded use and waste events were waste.',
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      '$used used · $wasted wasted',
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 12),
+                    LinearProgressIndicator(
+                      value: wasted / events.length,
+                      minHeight: 8,
+                      borderRadius: BorderRadius.circular(8),
+                      color: const Color(0xff9c482b),
+                      backgroundColor: leafColor,
+                      semanticsLabel:
+                          '$wasted waste logs out of ${events.length} activity logs',
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      '${(100 * wasted / events.length).round()}% of recorded use and waste events were waste.',
+                    ),
+                  ],
+                ),
+              ),
             ),
             for (final entry in totals.entries)
               if (entry.value.isNotEmpty)
@@ -304,7 +326,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 ),
               ),
           ],
-          OutlinedButton(
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (context) => HistoryScreen(
@@ -313,7 +336,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 ),
               ),
             ),
-            child: const Text('View activity history'),
+            icon: const Icon(Icons.history),
+            label: const Text('View activity history'),
           ),
         ],
       );
@@ -368,6 +392,11 @@ class _HistoryScreenState extends State<HistoryScreen> {
           rows.add(
             Card(
               child: ListTile(
+                leading: PantryIcon(
+                  event.kind == ActivityKind.used
+                      ? Icons.restaurant_outlined
+                      : Icons.delete_outline,
+                ),
                 title: Text(event.name),
                 subtitle: Text(
                   '${event.kind == ActivityKind.used ? 'Used' : 'Wasted'} · ${amountText(event.amount)} ${event.unit.label}${event.reason == null ? '' : ' · ${event.reason}'}',
