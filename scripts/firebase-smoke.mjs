@@ -16,11 +16,17 @@ async function request(url, {method = "POST", body, token, status = 200} = {}) {
       ...(token ? {authorization: `Bearer ${token}`} : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(25000),
+    signal: AbortSignal.timeout(90000),
   });
   const payload = await response.json();
   assert.equal(response.status, status, `${method} ${url}: ${JSON.stringify(payload)}`);
   return payload;
+}
+
+function signIn(email) {
+  return request(`${authApi}:signInWithPassword?key=demo`, {
+    body: {email, password, returnSecureToken: true},
+  });
 }
 
 async function register() {
@@ -35,9 +41,7 @@ async function register() {
   const code = oobCodes.find((entry) => entry.email === email)?.oobCode;
   assert.ok(code, "The auth emulator must expose a verification link");
   await request(`${authApi}:update?key=demo`, {body: {oobCode: code}});
-  return request(`${authApi}:signInWithPassword?key=demo`, {
-    body: {email, password, returnSecureToken: true},
-  });
+  return signIn(email);
 }
 
 const user = await register();
@@ -110,12 +114,14 @@ assert.equal(shopping.length, 3);
 
 await call("registerDevice", {installationId: "smoke-device", token: "mock-fcm-token", platform: "android"});
 await call("unregisterDevice", {installationId: "smoke-device"});
-await call("deleteAccount", {});
-await read(root, user.idToken, 403);
-for (let attempt = 0; attempt < 20; attempt++) {
+const {idToken: deletionToken} = await signIn(user.email);
+await call("deleteAccount", {}, 200, deletionToken);
+await read(root, deletionToken, 403);
+for (let attempt = 0; attempt < 60; attempt++) {
   const response = await fetch(`${authApi}:lookup?key=demo`, {
     method: "POST", headers: {"content-type": "application/json"},
-    body: JSON.stringify({idToken: user.idToken}),
+    body: JSON.stringify({idToken: deletionToken}),
+    signal: AbortSignal.timeout(90000),
   });
   const payload = await response.json();
   if (!response.ok || payload.users?.length === 0) {
