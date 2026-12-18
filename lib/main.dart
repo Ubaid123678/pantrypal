@@ -72,6 +72,7 @@ Future<void> main() async {
       runApp(
         PantryPalApp(
           auth: auth,
+          localStore: LocalStore(preferences, timeZone: timeZone),
           accountStore: (uid) => accountStores.putIfAbsent(
             uid,
             () => LocalStore(
@@ -156,6 +157,7 @@ class PantryPalApp extends StatelessWidget {
                   return PantryShell(
                     store: account,
                     email: user.email,
+                    displayName: user.displayName,
                     signOut: auth?.signOut,
                     local: true,
                   );
@@ -163,6 +165,7 @@ class PantryPalApp extends StatelessWidget {
                 return PantryShell(
                   store: store,
                   email: user.email,
+                  displayName: user.displayName,
                   signOut: auth?.signOut,
                   notifications:
                       !kIsWeb &&
@@ -203,9 +206,7 @@ class PantryPalApp extends StatelessWidget {
                   },
                 );
               },
-              preview: local == null
-                  ? const SizedBox.shrink()
-                  : PantryShell(store: local),
+              preview: local == null ? null : PantryShell(store: local),
             ),
     );
   }
