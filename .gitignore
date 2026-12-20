@@ -54,3 +54,20 @@ app.*.map.json
 /functions/.env*
 /functions/.secret.local
 /.firebase/
+
+# Local credentials, signing material and packaged Android apps
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
+key.properties
+google-services.json
+GoogleService-Info.plist
+maps.json
+*.apk
+*.aab
