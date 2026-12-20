@@ -1,12 +1,14 @@
 # PantryPal product requirements
 
-**Draft for review · 14 December 2026**
+**Product baseline and proposed Android extensions**
 
 ## 1. Product and current state
 
 PantryPal helps the person responsible for groceries see what is already at home, use food before its recorded expiry date, plan the next shop, and understand what actually gets discarded. The repeatable loop is **add groceries → check what needs attention → cook or plan a meal → record what was used or discarded → review the next shopping list**.
 
-The original baseline was a Flutter counter starter. The repository now includes the PantryPal screens, the device-local grocery workflow and sample recipe catalog, Firebase email accounts, and a TypeScript backend for cloud storage, reminders, deletion, and Gemini recipes. The semester build uses Spark for live email authentication and the Firebase Emulator Suite for backend verification. See the [setup guide](../README.md) for both demo modes. Scheduled cloud reminders, Gemini, and physical-device push delivery remain release validation items.
+The semester build uses Firebase Authentication and direct Firestore sync on Spark. Verified accounts share inventory, shopping, activity and pantry preferences across devices. Guests have a device-only pantry. Recipes uses live AI with current eligible ingredients. Insights summarizes recorded activity. The separate TypeScript Functions backend is optional. See the [setup guide](../README.md) for build modes.
+
+The [Android extension guide](SMART_FEATURES.md) describes the Gemini adapter, kitchen chat with reviewed inventory changes, grocery map and profile photos. Provider setup is separate from app installation. The semester budget remains $0. The guide takes precedence over the optional Functions design below for this pilot.
 
 | Audience | Main need |
 | --- | --- |
@@ -40,6 +42,10 @@ The MVP has **16 screens**. The bottom bar has five destinations: Home, Pantry, 
 | 14 | Insights | A 7- or 30-day switcher, use and waste counts, quantities grouped by unit, and the top tracked waste categories. A small chart has a text summary and a link to History. |
 | 15 | History | Date-grouped log of use and waste actions with date and type filters. Rows show item, quantity, unit, and optional waste reason. History remains readable after an inventory entry is removed. |
 | 16 | Settings | Email, pantry time zone, reminder toggle and lead time, notification permission status, sign out, and a confirmed account deletion flow. |
+
+### Proposed additions to navigation
+
+Retain five bottom destinations. Home’s bell opens the in-app notification inbox. Shopping has a floating Map button. Recipes opens the planner and chat history. Home's avatar opens Profile and Settings. The [extension plan](SMART_FEATURES.md) defines the new screens, permission prompts, data boundaries, failure states and acceptance checks.
 
 ### Visual direction
 
@@ -83,7 +89,9 @@ Home  Pantry  Recipes  Shopping  Insights
 - From a checked item, open Add to pantry with its fields prefilled and let the user confirm quantity, location, and expiry. Save the new batch and link the shopping record in one operation. Show Added to pantry to signal a successful transfer and prevent a double tap or retry from creating a second batch.
 - Recipe additions use normalized names to avoid duplicate open shopping entries. Show existing items in the add confirmation and let the user edit their amounts manually.
 
-### AI recipe suggestions
+### AI recipe suggestions (proposed)
+
+For Spark, use Firebase AI Logic with the Gemini Developer API after eligibility and free quota checks. The app validates selected stock and reviews changes through Firestore transactions. The server-side verification described below applies to the optional Functions deployment.
 
 - Select 1–12 eligible batches or start from suggested soon-to-expire items. The server reloads the selected IDs and verifies availability before requesting ideas. It excludes expired and depleted batches. Request three ideas and show fewer when the model can produce fewer usable suggestions. For eggs, potatoes, onions, and tomatoes, sample results could be a potato omelette, tomato egg skillet, and a potato hash with fried eggs.
 - Show title, servings, time, measured ingredients, selected batches used, additional ingredients, and steps. Treat additional ingredients as missing only after checking the current pantry. Prompt for common pantry staples as additional ingredients unless inventory confirms them. Avoid safety or allergen assurances based on generated text or recorded dates.
@@ -98,7 +106,11 @@ Home  Pantry  Recipes  Shopping  Insights
 
 ## 4. Architecture and data
 
-### Components
+### Current Spark storage
+
+The default Android app uses one owner-scoped document at `pantries/{uid}` with `schema`, `revision`, `imports`, `preferences`, `inventory`, `shopping` and `activity`. Store edits use version checks and Firestore transactions. Recipes and Insights are derived views. The proposed `avatars/{uid}` document is separate. The following components, schema and contracts describe the optional Functions architecture.
+
+### Optional backend components
 
 | Component | Responsibilities |
 | --- | --- |
@@ -109,7 +121,7 @@ Home  Pantry  Recipes  Shopping  Insights
 | Cloud Scheduler and Firebase Cloud Messaging | Invoke a periodic reminder worker, deliver to active devices, and remove invalid token registrations. Configure APNs when iOS work begins. |
 | Gemini API and Secret Manager | Backend-only API credential, model configured by environment, structured generation, validation, and usage limits. |
 
-### Firestore schema
+### Optional backend Firestore schema
 
 Paths are relative to `users/{uid}` unless marked server-only. Use Firestore timestamps for instants, server-assigned mutation timestamps, stable IDs, and a schema version. User-facing history displays local dates using the account time zone.
 
@@ -138,6 +150,8 @@ Index active pantry by expiry, activity by timestamp and optional kind, shopping
 All callables derive UID from Firebase Auth, validate input, and reject accounts pending deletion. Firestore rules deny cross-account reads and direct client writes to protected collections, with the server implementing ownership and field checks for Admin SDK operations. Add App Check to the production rollout and verify it on mobile release builds. Log operation IDs, outcomes and latency with sensitive payloads removed. [Firebase App Check](https://firebase.google.com/docs/app-check)
 
 ## 5. Delivery and verification
+
+Use the [semester implementation order and acceptance checks](SMART_FEATURES.md#7-implementation-order-and-acceptance) for the proposed Android work. The following roadmap covers the broader Functions release.
 
 | Milestone | Deliverable and exit check |
 | --- | --- |
