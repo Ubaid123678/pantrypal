@@ -109,11 +109,22 @@ class _AccountGateState extends State<AccountGate> {
 
   Future<void> _sendVerification(User user) async {
     try {
-      await _savePendingName(user);
-    } on FirebaseAuthException {
-      // Verification can proceed. Checking the link retries the profile update.
+      await user.sendEmailVerification();
+      _showMessage(
+        'Verification email sent. Check your inbox and Spam.',
+        success: true,
+      );
+    } on FirebaseAuthException catch (error) {
+      _showMessage(switch (error.code) {
+        'network-request-failed' => 'Could not send the verification email. Check your connection, then tap Resend email.',
+        'too-many-requests' || 'quota-exceeded' => 'Firebase is limiting email requests. Wait a while before trying Resend email.',
+        _ => 'Could not send the verification email. Tap Resend email to try again.',
+      });
+    } on PlatformException {
+      _showMessage(
+        'Could not send the verification email. Tap Resend email to try again.',
+      );
     }
-    await user.sendEmailVerification();
   }
 
   Future<void> _submit(FirebaseAuth auth) async {
@@ -125,11 +136,14 @@ class _AccountGateState extends State<AccountGate> {
     await _run(() async {
       switch (_page) {
         case AccountPage.signIn:
-          await auth.signInWithEmailAndPassword(
+          final credentials = await auth.signInWithEmailAndPassword(
             email: email,
             password: password,
           );
           TextInput.finishAutofillContext();
+          if (credentials.user case final user? when !user.emailVerified) {
+            await _sendVerification(user);
+          }
         case AccountPage.register:
           final credentials = await auth.createUserWithEmailAndPassword(
             email: email,
@@ -141,6 +155,13 @@ class _AccountGateState extends State<AccountGate> {
           _pendingName = (uid: user.uid, name: name);
           if (mounted) _navigate(AccountPage.signIn);
           await _sendVerification(user);
+          try {
+            await _savePendingName(user);
+          } on FirebaseAuthException {
+            // Checking verification retries the profile update.
+          } on PlatformException {
+            // Keep the email status visible if the profile update fails.
+          }
         case AccountPage.reset:
           try {
             await auth.sendPasswordResetEmail(email: email);
@@ -456,7 +477,7 @@ class _AccountGateState extends State<AccountGate> {
           title: verified ? 'Finish setting up' : 'Check your inbox',
           description: verified
               ? 'Your email is verified. Save your profile to open your pantry.'
-              : 'Open the verification link sent to your email, then return to PantryPal.',
+              : 'Open the verification link in your email, then return here and tap Check verification.',
           icon: Icons.mark_email_unread_outlined,
         ),
         const SizedBox(height: 20),
@@ -509,13 +530,7 @@ class _AccountGateState extends State<AccountGate> {
                   OutlinedButton(
                     onPressed: _busy
                         ? null
-                        : () => _run(() async {
-                            await _sendVerification(user);
-                            _showMessage(
-                              'Verification email sent.',
-                              success: true,
-                            );
-                          }),
+                        : () => _run(() => _sendVerification(user)),
                     child: const Text('Resend email'),
                   ),
                 ],

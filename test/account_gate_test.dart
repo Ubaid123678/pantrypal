@@ -11,6 +11,8 @@ class _TestAuth extends Fake implements FirebaseAuth {
   _TestUser? user;
   int registrations = 0;
   String? resetEmail;
+  bool verifiedOnSignIn = false;
+  String? verificationErrorOnSignIn;
 
   @override
   User? get currentUser => user;
@@ -31,6 +33,19 @@ class _TestAuth extends Fake implements FirebaseAuth {
     user = created;
     changes.add(created);
     return _TestCredential(created);
+  }
+
+  @override
+  Future<UserCredential> signInWithEmailAndPassword({
+    required String email,
+    required String password,
+  }) async {
+    final signedIn = _TestUser(email, changes)
+      ..emailVerified = verifiedOnSignIn
+      ..verificationError = verificationErrorOnSignIn;
+    user = signedIn;
+    changes.add(signedIn);
+    return _TestCredential(signedIn);
   }
 
   @override
@@ -55,6 +70,7 @@ class _TestUser extends Fake implements User {
   final StreamController<User?> changes;
   bool acceptVerification = false;
   int verificationEmails = 0;
+  String? verificationError;
 
   @override
   final String email;
@@ -77,6 +93,9 @@ class _TestUser extends Fake implements User {
   @override
   Future<void> sendEmailVerification([ActionCodeSettings? settings]) async {
     verificationEmails++;
+    if (verificationError case final code?) {
+      throw FirebaseAuthException(code: code);
+    }
   }
 
   @override
@@ -147,6 +166,10 @@ void main() {
       expect(auth.user!.displayName, 'Ada Lovelace');
       expect(auth.user!.verificationEmails, 1);
       expect(find.text('Check your inbox'), findsOneWidget);
+      expect(
+        find.text('Verification email sent. Check your inbox and Spam.'),
+        findsOneWidget,
+      );
       expect(find.text('Signed in as Ada Lovelace'), findsNothing);
 
       auth.user!.acceptVerification = true;
@@ -155,6 +178,52 @@ void main() {
       expect(find.text('Signed in as Ada Lovelace'), findsOneWidget);
     },
   );
+
+  Future<void> signIn(WidgetTester tester, _TestAuth auth) async {
+    await openWelcome(tester, auth);
+    await tester.tap(find.text('Sign in'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'ada@example.test',
+    );
+    await tester.enterText(find.byType(TextFormField).last, 'password123');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'unverified sign-in requests email and can recover from a send failure',
+    (tester) async {
+      final auth = _TestAuth()
+        ..verificationErrorOnSignIn = 'network-request-failed';
+      await signIn(tester, auth);
+      expect(auth.user!.verificationEmails, 1);
+      expect(find.text('Check your inbox'), findsOneWidget);
+      expect(
+        find.textContaining('Could not send the verification email'),
+        findsOneWidget,
+      );
+
+      auth.user!.verificationError = null;
+      await tester.tap(find.text('Resend email'));
+      await tester.pumpAndSettle();
+      expect(auth.user!.verificationEmails, 2);
+      expect(
+        find.text('Verification email sent. Check your inbox and Spam.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('verified sign-in opens the pantry without requesting email', (
+    tester,
+  ) async {
+    final auth = _TestAuth()..verifiedOnSignIn = true;
+    await signIn(tester, auth);
+    expect(auth.user!.verificationEmails, 0);
+    expect(find.textContaining('Signed in as'), findsOneWidget);
+  });
 
   testWidgets(
     'password reset keeps the entered email and confirms generically',
