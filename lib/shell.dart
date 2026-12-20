@@ -3,9 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import 'activity_screen.dart';
+import 'notification_inbox.dart';
+import 'grocery_map.dart';
 import 'models.dart';
 import 'notifications.dart';
 import 'settings_screen.dart';
+import 'profile_photo.dart';
 import 'recipes_screen.dart';
 import 'pantry_screen.dart';
 import 'theme.dart';
@@ -19,6 +22,7 @@ class PantryShell extends StatefulWidget {
     this.email,
     this.displayName,
     this.local = false,
+    this.profileUid,
     this.signOut,
     this.notifications,
     this.deleteAccount,
@@ -29,6 +33,7 @@ class PantryShell extends StatefulWidget {
   final String? email;
   final String? displayName;
   final bool local;
+  final String? profileUid;
   final Future<void> Function()? signOut;
   final NotificationSession Function()? notifications;
   final Future<void> Function(String password)? deleteAccount;
@@ -39,6 +44,7 @@ class PantryShell extends StatefulWidget {
 
 class _PantryShellState extends State<PantryShell> {
   int _tab = 0;
+  ProfilePhoto? _photo;
   int _recipeVersion = 0;
   Set<String> _recipeSelection = {};
   String _pantryFilter = 'All';
@@ -55,6 +61,7 @@ class _PantryShellState extends State<PantryShell> {
   @override
   void initState() {
     super.initState();
+    if (widget.profileUid case final uid?) _photo = ProfilePhoto(uid);
     _lifecycle;
     _clock = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
@@ -76,7 +83,7 @@ class _PantryShellState extends State<PantryShell> {
             open: () {
               if (!mounted) return;
               Navigator.of(context).popUntil((route) => route.isFirst);
-              _showPantry('Reminder window');
+              _inbox();
             },
             foreground: () {
               if (!mounted) return;
@@ -84,10 +91,10 @@ class _PantryShellState extends State<PantryShell> {
                 SnackBar(
                   content: const Text('Check what needs using soon.'),
                   action: SnackBarAction(
-                    label: 'View pantry',
+                    label: 'View alerts',
                     onPressed: () {
                       Navigator.of(context).popUntil((route) => route.isFirst);
-                      _showPantry('Reminder window');
+                      _inbox();
                     },
                   ),
                 ),
@@ -116,6 +123,7 @@ class _PantryShellState extends State<PantryShell> {
     _clock?.cancel();
     _lifecycle.dispose();
     _notifications?.dispose();
+    _photo?.dispose();
     super.dispose();
   }
 
@@ -123,6 +131,7 @@ class _PantryShellState extends State<PantryShell> {
     Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (context) => SettingsScreen(
+          photo: _photo,
           store: widget.store,
           current: preferences,
           email: widget.email,
@@ -131,6 +140,19 @@ class _PantryShellState extends State<PantryShell> {
           notifications: _notifications,
           signOut: widget.signOut == null ? null : _signOut,
           deleteAccount: widget.deleteAccount,
+        ),
+      ),
+    );
+  }
+
+  void _inbox() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => NotificationInbox(
+          store: widget.store,
+          onShopping: () {
+            if (mounted) setState(() => _tab = 3);
+          },
         ),
       ),
     );
@@ -154,8 +176,10 @@ class _PantryShellState extends State<PantryShell> {
             appBar: AppBar(title: const Text('PantryPal')),
             body: PageBody(
               children: [
-                const Text(
-                  'Could not open your pantry. Check your connection and retry.',
+                Text(
+                  ready.error is PantryFailure
+                      ? (ready.error as PantryFailure).message
+                      : 'Could not open your pantry. Check your connection and retry.',
                 ),
                 FilledButton(
                   onPressed: () => setState(() {
@@ -205,6 +229,7 @@ class _PantryShellState extends State<PantryShell> {
       final status = expiryStatus(item.expiryDate, today);
       return status == ExpiryStatus.soon || status == ExpiryStatus.today;
     }).toList();
+    final due = dueItems(items, today, preferences.leadDays);
     final inStock = items
         .where(
           (item) =>
@@ -218,14 +243,25 @@ class _PantryShellState extends State<PantryShell> {
         actions: [
           if (_tab == 0)
             IconButton(
+              tooltip: 'Notifications',
+              onPressed: _inbox,
+              icon: Badge.count(
+                count: due.length,
+                isLabelVisible: due.isNotEmpty,
+                child: const Icon(Icons.notifications_outlined),
+              ),
+            ),
+          if (_tab == 0)
+            IconButton(
               tooltip: 'Settings',
-              icon: const Icon(Icons.account_circle_outlined),
+              icon: _photo == null
+                  ? const Icon(Icons.account_circle_outlined)
+                  : Avatar(photo: _photo!, name: widget.displayName),
               onPressed: () => _openSettings(preferences),
             ),
         ],
       ),
-      bottomSheet:
-          _tab < 2 && inventory.hasData && widget.store.inventoryFromCache
+      bottomSheet: inventory.hasData && widget.store.inventoryFromCache
           ? const Padding(
               padding: EdgeInsets.all(8),
               child: Text('Showing saved pantry data while syncing.'),
@@ -246,6 +282,28 @@ class _PantryShellState extends State<PantryShell> {
                     soon: soon.length,
                     displayName: widget.displayName,
                   ),
+                  if (due.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Card(
+                      color: leafColor,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.notifications_active_outlined,
+                          color: gardenColor,
+                        ),
+                        title: Text(
+                          '${due.length} expiry ${due.length == 1 ? 'alert' : 'alerts'}',
+                        ),
+                        subtitle: Text(
+                          due.map((e) => e.name).join(', '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: _inbox,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
@@ -319,11 +377,19 @@ class _PantryShellState extends State<PantryShell> {
                 items: items,
                 today: today,
                 preselect: _recipeSelection,
-                local: widget.local || widget.email == null,
               ),
               _ => const SizedBox.shrink(),
             },
-      floatingActionButton: _tab < 2 && inventory.hasData
+      floatingActionButton: _tab == 3
+          ? FloatingActionButton.extended(
+              tooltip: "Grocery map",
+              icon: const Icon(Icons.map_outlined),
+              label: const Text("Map"),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const GroceryMap()),
+              ),
+            )
+          : _tab < 2 && inventory.hasData
           ? FloatingActionButton.extended(
               onPressed: () => openItemForm(context, widget.store),
               icon: const Icon(Icons.add),

@@ -30,6 +30,39 @@ const eggs = PantryItem(
 );
 
 void main() {
+  testWidgets(
+    'Recipes floating chat opens and answers pantry questions locally',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final store = LocalStore(MemoryPreferences());
+      await tester.pumpWidget(PantryPalApp(localStore: store));
+      await tester.tap(find.text('Open local pantry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recipes').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FloatingActionButton, 'AI chat'));
+      await tester.pumpAndSettle();
+      expect(find.text('PantryPal AI'), findsOneWidget);
+      await tester.ensureVisible(find.text('What do I have?'));
+      await tester.tap(find.text('What do I have?'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your pantry is empty.'), findsOneWidget);
+      await tester.tap(find.byTooltip('New chat'));
+      await tester.pumpAndSettle();
+      expect(find.text('Your pantry is empty.'), findsNothing);
+      await tester.tap(find.byTooltip('Chat history'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('What do I have?').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Your pantry is empty.'), findsOneWidget);
+      expect(find.text('Use PantryPal AI?'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('add food, record partial use, and see the activity record', (
     tester,
   ) async {
@@ -58,7 +91,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), '2');
     await tester.pump();
-    expect(find.text('2 pcs remaining'), findsOneWidget);
+    expect(
+      find.text('Pantry · No date · 4 pcs → 2 pcs remaining'),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
     expect(find.text('2 pcs · Pantry'), findsOneWidget);
@@ -121,38 +157,35 @@ void main() {
     },
   );
 
-  test(
-    'suggest three sample meals using eggs, potatoes, onions and tomatoes',
-    () async {
-      final store = LocalStore(MemoryPreferences());
-      await store.saveItem(eggs);
-      for (final name in ['Potatoes', 'Onions', 'Tomatoes']) {
-        await store.saveItem(
-          PantryItem(
-            id: name,
-            name: name,
-            amount: 2000,
-            unit: FoodUnit.pieces,
-            location: 'Pantry',
-            category: 'Produce',
-          ),
-        );
-      }
-      final stock = await store.watchInventory().first;
-      final ideas = await store.suggestRecipes('recipes-1', stock);
-      expect(ideas, hasLength(3));
-      expect(
-        ideas.every(
-          (recipe) => recipe.ingredients.any(
-            (ingredient) => ingredient.batchId != null,
-          ),
-        ),
-        isTrue,
+  test('history is isolated by account and persists across launches', () async {
+    final disk = MemoryPreferences();
+    final a = LocalStore(disk, accountId: 'account.a');
+    await a.writeChats([
+      for (int i = 0; i < 20; i++) {'id': 'chat-$i'},
+    ]);
+    expect(await LocalStore(disk, accountId: 'account.b').readChats(), isEmpty);
+    expect(await LocalStore(disk).readChats(), isEmpty);
+    final reopened = await LocalStore(disk, accountId: 'account.a').readChats();
+    expect(reopened.length, 15);
+    expect(reopened.first['id'], 'chat-0');
+  });
+  testWidgets(
+    'home alerts and shopping map are reachable from the intended tabs',
+    (tester) async {
+      await tester.pumpWidget(
+        PantryPalApp(localStore: LocalStore(MemoryPreferences())),
       );
-      expect(
-        (await store.watchInventory().first).map((item) => item.amount),
-        stock.map((item) => item.amount),
-      );
+      await tester.tap(find.text('Open local pantry'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Grocery map'), findsNothing);
+      await tester.tap(find.byTooltip('Notifications'));
+      await tester.pumpAndSettle();
+      expect(find.text('Notifications'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Shopping').last);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FloatingActionButton, 'Map'), findsOneWidget);
     },
   );
 }

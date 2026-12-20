@@ -13,7 +13,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'account_gate.dart';
 import 'cloud_store.dart';
 import 'firebase_config.dart';
+import 'firestore_pantry.dart';
 import 'local_store.dart';
+import 'kitchen_ai.dart';
 import 'models.dart';
 import 'notifications.dart';
 import 'shell.dart';
@@ -62,10 +64,29 @@ Future<void> main() async {
       }
     }
     final auth = FirebaseAuth.instanceFor(app: app);
+    if (!FirebaseConfig.emulator &&
+        const bool.fromEnvironment('FIREBASE_APP_CHECK')) {
+      await FirebaseAppCheck.instance.activate(
+        providerAndroid: const AndroidPlayIntegrityProvider(),
+        providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
+      );
+    }
+    final firestore = FirebaseFirestore.instanceFor(app: app);
     const authOnly = bool.fromEnvironment('FIREBASE_AUTH_ONLY');
     const enableNativeCloud = bool.fromEnvironment('FIREBASE_CLOUD_PANTRY');
-    if (!FirebaseConfig.emulator &&
-        (authOnly || (!FirebaseConfig.enabled && !enableNativeCloud))) {
+    if (isAndroid &&
+        !authOnly &&
+        !enableNativeCloud &&
+        !FirebaseConfig.emulator &&
+        KitchenAI.enabled &&
+        !const bool.fromEnvironment('FIREBASE_APP_CHECK')) {
+      try {
+        await KitchenAI.activate().timeout(const Duration(seconds: 6));
+      } catch (_) {
+        debugPrint('AI device verification unavailable.');
+      }
+    }
+    if (!FirebaseConfig.emulator && (authOnly || !enableNativeCloud)) {
       final timeZone = await deviceZone();
       final preferences = SharedPreferencesAsync();
       final accountStores = <String, LocalStore>{};
@@ -75,24 +96,23 @@ Future<void> main() async {
           localStore: LocalStore(preferences, timeZone: timeZone),
           accountStore: (uid) => accountStores.putIfAbsent(
             uid,
-            () => LocalStore(
-              preferences,
-              timeZone: timeZone,
-              accountId: '${app.options.projectId}.$uid',
-            ),
+            () => authOnly
+                ? LocalStore(
+                    preferences,
+                    timeZone: timeZone,
+                    accountId: '${app.options.projectId}.$uid',
+                  )
+                : SyncedStore(
+                    preferences,
+                    timeZone: timeZone,
+                    accountId: '${app.options.projectId}.$uid',
+                    document: FirestorePantry(firestore, uid),
+                  ),
           ),
         ),
       );
       return;
     }
-    if (!FirebaseConfig.emulator &&
-        const bool.fromEnvironment('FIREBASE_APP_CHECK')) {
-      await FirebaseAppCheck.instance.activate(
-        providerAndroid: const AndroidPlayIntegrityProvider(),
-        providerApple: const AppleAppAttestWithDeviceCheckFallbackProvider(),
-      );
-    }
-    final firestore = FirebaseFirestore.instanceFor(app: app);
     final functions = FirebaseFunctions.instanceFor(
       app: app,
       region: FirebaseConfig.region,
@@ -156,6 +176,8 @@ class PantryPalApp extends StatelessWidget {
                   if (account == null) return const SizedBox.shrink();
                   return PantryShell(
                     store: account,
+                    profileUid: account is SyncedStore ? user.uid : null,
+                    prepare: account is SyncedStore ? account.prepare : null,
                     email: user.email,
                     displayName: user.displayName,
                     signOut: auth?.signOut,

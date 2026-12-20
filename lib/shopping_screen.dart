@@ -26,6 +26,7 @@ class ShoppingScreen extends StatelessWidget {
         final items = snapshot.data ?? const <ShoppingItem>[];
         final remaining = items.where((item) => !item.checked).length;
         return PageBody(
+          bottomPadding: 102,
           children: [
             Card(
               color: leafColor,
