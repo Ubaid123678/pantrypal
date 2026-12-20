@@ -9,6 +9,36 @@ service cloud.firestore {
       return verifiedOwner(uid)
         && get(/databases/$(database)/documents/users/$(uid)).data.accountState == 'active';
     }
+    match /avatars/{uid} {
+      function validAvatar() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['image', 'updatedAt', 'version'])
+          && data.image is bytes && data.image.size() > 0
+          && data.image.size() <= 65536 && data.updatedAt == request.time
+          && data.version is int;
+      }
+      allow get, delete: if verifiedOwner(uid);
+      allow create: if verifiedOwner(uid) && validAvatar()
+        && request.resource.data.version == 1;
+      allow update: if verifiedOwner(uid) && validAvatar()
+        && request.resource.data.version == resource.data.version + 1;
+    }
+    match /pantries/{uid} {
+      function validPantry() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['schema', 'revision', 'imports', 'preferences',
+                                    'inventory', 'shopping', 'activity'])
+          && data.schema == 1 && data.revision is int
+          && data.inventory is map && data.shopping is map
+          && data.activity is map && data.preferences is map
+          && data.imports is map;
+      }
+      allow get: if verifiedOwner(uid);
+      allow create: if verifiedOwner(uid) && validPantry()
+        && request.resource.data.revision == 1;
+      allow update: if verifiedOwner(uid) && validPantry()
+        && request.resource.data.revision == resource.data.revision + 1;
+    }
     match /users/{uid} {
       allow get: if verifiedOwner(uid) && resource.data.accountState == 'active';
       match /inventory/{batchId} {

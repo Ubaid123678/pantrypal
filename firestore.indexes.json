@@ -17,6 +17,11 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "avatars",
+      "fieldPath": "image",
+      "indexes": []
+    },
+    {
       "collectionGroup": "operations",
       "fieldPath": "expiresAt",
       "ttl": true,

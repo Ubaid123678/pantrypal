@@ -9,6 +9,8 @@ import 'local_recipes.dart';
 
 import 'package:uuid/uuid.dart';
 
+part 'synced_store.dart';
+
 class _LocalData {
   _LocalData({
     Map<String, PantryItem>? inventory,
@@ -72,7 +74,10 @@ class LocalStore implements PantryStore {
         ),
       );
     }
-    final decoded = jsonDecode(raw) as Json;
+    return _decode(jsonDecode(raw) as Json);
+  }
+
+  _LocalData _decode(Json decoded) {
     return _LocalData(
       preferences: decoded['preferences'] is Json
           ? PantryPreferences.fromJson(decoded['preferences'] as Json)

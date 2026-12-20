@@ -50,6 +50,59 @@ const call = (name, data, status = 200, token = user.idToken) =>
   request(`${functions}/${name}`, {body: {data}, status, token});
 const read = (path, token = user.idToken, status = 200) =>
   request(`${firestore}/${path}`, {method: "GET", token, status});
+
+// Two independent sessions for one account must share exactly one document.
+const second = await signIn(user.email);
+const pantry = `pantries/${user.localId}`;
+const emptyMap = {mapValue: {fields: {}}};
+const fields = {
+  schema: {integerValue: "1"}, revision: {integerValue: "1"},
+  inventory: emptyMap, shopping: emptyMap, activity: emptyMap,
+  preferences: emptyMap, imports: emptyMap,
+};
+const writePantry = (token, data, status = 200) =>
+  request(`${firestore}/${pantry}`, {method: "PATCH", body: {fields: data}, token, status});
+await read(pantry, user.idToken, 404);
+await writePantry(other.idToken, fields, 403);
+await writePantry(user.idToken, {...fields, extra: emptyMap}, 403);
+await writePantry(user.idToken, fields);
+await read(pantry, other.idToken, 403);
+await read("pantries", user.idToken, 403);
+await read(pantry, null, 403);
+const unverified = await request(`${authApi}:signUp?key=demo`, {
+  body: {email: `unverified-${randomUUID()}@example.test`, password, returnSecureToken: true},
+});
+await read(`pantries/${unverified.localId}`, unverified.idToken, 403);
+await request(`${firestore}/pantries/${unverified.localId}`, {
+  method: "PATCH", body: {fields}, token: unverified.idToken, status: 403,
+});
+assert.equal((await read(pantry, second.idToken)).fields.revision.integerValue, "1");
+const changed = {...fields, revision: {integerValue: "2"}};
+await writePantry(other.idToken, changed, 403);
+await writePantry(second.idToken, changed);
+await writePantry(user.idToken, changed, 403);
+assert.equal((await read(pantry)).fields.revision.integerValue, "2");
+await request(`${firestore}/${pantry}`, {method: "DELETE", token: user.idToken, status: 403});
+const avatar = `avatars/${user.localId}`;
+const photo = (token, version, size, status = 200) => request(`${firestore}:commit`, {
+  token, status, body: {writes: [{
+    update: {name: `projects/${project}/databases/(default)/documents/${avatar}`,
+      fields: {version: {integerValue: String(version)}, image: {bytesValue: Buffer.alloc(size, 1).toString("base64")}}},
+    updateTransforms: [{fieldPath: "updatedAt", setToServerValue: "REQUEST_TIME"}],
+  }]},
+});
+await photo(other.idToken, 1, 100, 403);
+await photo(user.idToken, 1, 65537, 403);
+await photo(user.idToken, 1, 100);
+await read(avatar, second.idToken);
+await read(avatar, other.idToken, 403);
+await read("avatars", user.idToken, 403);
+await photo(second.idToken, 1, 50, 403);
+await photo(second.idToken, 2, 50);
+await request(`${firestore}/${avatar}`, {method: "DELETE", token: other.idToken, status: 403});
+await request(`${firestore}/${avatar}`, {method: "DELETE", token: user.idToken});
+console.log("Spark pantry and avatar rules passed");
+if (process.argv.includes("--spark")) process.exit(0);
 await call("ensureProfile", {timeZone: "Asia/Karachi"});
 await call("ensureProfile", {timeZone: "UTC"}, 200, other.idToken);
 await call("updatePreferences", {timeZone: "Asia/Karachi", remindersEnabled: true, reminderLeadDays: 3});
