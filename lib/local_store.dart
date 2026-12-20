@@ -4,8 +4,6 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models.dart';
-import 'recipe_models.dart';
-import 'local_recipes.dart';
 
 import 'package:uuid/uuid.dart';
 
@@ -60,6 +58,18 @@ class LocalStore implements PantryStore {
   Future<void> _queue = Future.value();
   final String _key;
   final String? _inventoryKey;
+
+  // Device-only conversations use the same account boundary as pantry data.
+  Future<List<Json>> readChats() async {
+    final raw = await _preferences.getString('$_key.chats.v1');
+    if (raw == null) return [];
+    return (jsonDecode(raw) as List).whereType<Json>().toList();
+  }
+
+  Future<void> writeChats(List<Json> chats) => _preferences.setString(
+    '$_key.chats.v1',
+    jsonEncode(chats.take(15).toList()),
+  );
 
   Future<_LocalData> _load() async {
     final raw = await _preferences.getString(_key);
@@ -265,34 +275,6 @@ class LocalStore implements PantryStore {
       );
     }
   });
-
-  @override
-  Future<List<Recipe>> suggestRecipes(
-    String operationId,
-    List<PantryItem> selected,
-  ) async {
-    final data = await _load();
-    final today = pantryTime(
-      data.preferences?.timeZone ?? _defaults.timeZone,
-      DateTime.now(),
-    );
-    final stock = data.inventory.values.where(
-      (item) =>
-          item.active &&
-          expiryStatus(item.expiryDate, today) != ExpiryStatus.expired,
-    );
-    final byId = {for (final item in stock) item.id: item};
-    final available = selected
-        .map((item) => byId[item.id])
-        .whereType<PantryItem>()
-        .toList();
-    if (available.length != selected.length) {
-      throw const PantryFailure(
-        'Some ingredients changed. Select your ingredients again.',
-      );
-    }
-    return localRecipes(available, stock);
-  }
 
   @override
   Future<void> addRecipeShopping(String operationId, List<String> names) =>

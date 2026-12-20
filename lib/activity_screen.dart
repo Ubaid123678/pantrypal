@@ -22,7 +22,9 @@ class StockForm extends StatefulWidget {
     required this.store,
     required this.items,
     required this.kind,
+    this.initialAmounts,
   });
+  final List<int>? initialAmounts;
   final PantryStore store;
   final List<PantryItem> items;
   final ActivityKind kind;
@@ -34,9 +36,13 @@ class StockForm extends StatefulWidget {
 class _StockFormState extends State<StockForm> {
   final _form = GlobalKey<FormState>();
   late final _quantities = [
-    for (final item in widget.items)
+    for (final (index, item) in widget.items.indexed)
       TextEditingController(
-        text: widget.items.length == 1 ? amountText(item.amount) : '',
+        text: widget.initialAmounts != null
+            ? amountText(widget.initialAmounts![index])
+            : widget.items.length == 1
+            ? amountText(item.amount)
+            : '',
       ),
   ];
   String? _reason;
@@ -116,9 +122,10 @@ class _StockFormState extends State<StockForm> {
                         decimal: true,
                       ),
                       decoration: InputDecoration(
+                        helperMaxLines: 3,
                         labelText: '${item.name} · ${item.unit.label}',
                         helperText:
-                            '${amountText(item.amount - (parseAmount(_quantities[index].text, item.unit) ?? 0).clamp(0, item.amount))} ${item.unit.label} remaining',
+                            '${item.location} · ${item.expiryDate ?? "No date"} · ${item.quantity} → ${amountText(item.amount - (parseAmount(_quantities[index].text, item.unit) ?? 0).clamp(0, item.amount))} ${item.unit.label} remaining',
                       ),
                       validator: (value) {
                         if ((value ?? '').trim().isEmpty &&

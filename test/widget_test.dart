@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pantrypal/main.dart';
 import 'package:pantrypal/models.dart';
-import 'package:pantrypal/recipe_models.dart';
 
 class EmptyStore implements PantryStore {
   @override
@@ -17,11 +16,6 @@ class EmptyStore implements PantryStore {
       Stream.value(const PantryPreferences());
   @override
   Future<void> updatePreferences(PantryPreferences preferences) async {}
-  @override
-  Future<List<Recipe>> suggestRecipes(
-    String operationId,
-    List<PantryItem> selected,
-  ) async => [];
   @override
   Future<void> addRecipeShopping(
     String operationId,

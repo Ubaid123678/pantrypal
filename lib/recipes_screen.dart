@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import 'activity_screen.dart';
+import 'local_store.dart';
+import 'kitchen_chat.dart';
+import 'kitchen_ai.dart';
 import 'models.dart';
 import 'pantry_screen.dart';
 import 'recipe_models.dart';
@@ -14,13 +17,11 @@ class RecipesScreen extends StatefulWidget {
     required this.items,
     required this.today,
     this.preselect = const {},
-    this.local = false,
   });
   final PantryStore store;
   final List<PantryItem> items;
   final DateTime today;
   final Set<String> preselect;
-  final bool local;
 
   @override
   State<RecipesScreen> createState() => _RecipesScreenState();
@@ -28,12 +29,6 @@ class RecipesScreen extends StatefulWidget {
 
 class _RecipesScreenState extends State<RecipesScreen> {
   late final _selection = widget.preselect.toSet();
-  String? _operationId;
-  String? _lastSelection;
-  String? _error;
-  bool _busy = false;
-  List<Recipe>? _lastResult;
-
   List<PantryItem> get _eligible => widget.items
       .where(
         (item) =>
@@ -42,188 +37,114 @@ class _RecipesScreenState extends State<RecipesScreen> {
       )
       .toList();
 
-  Future<void> _generate(List<PantryItem> selected) async {
-    if (_busy) return;
-    final ids = selected.map((item) => item.id).join(',');
-    if (_lastSelection != ids || _lastResult != null) {
-      _lastSelection = ids;
-      _operationId = const Uuid().v4();
-    }
-    final operationId = _operationId ??= const Uuid().v4();
-    setState(() {
-      _busy = true;
-      _error = null;
-      _lastResult = null;
-    });
-    try {
-      final result = await widget.store.suggestRecipes(operationId, selected);
-      if (!mounted) return;
-      setState(() => _lastResult = result);
-      await _openResults(result);
-    } catch (error) {
-      if (mounted) {
-        setState(
-          () => _error = error is PantryFailure
-              ? error.message
-              : 'Recipes could not load. Please try again.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _openResults(List<Recipe> recipes) =>
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (context) => RecipeSuggestions(
-            store: widget.store,
-            recipes: recipes,
-            inventory: widget.items,
-            today: widget.today,
-          ),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final items = _eligible;
+    final live = widget.store is SyncedStore && KitchenAI.enabled;
     final selected = items
         .where((item) => _selection.contains(item.id))
         .toList();
-    return PageBody(
+    return Stack(
+      fit: StackFit.expand,
       children: [
-        const PantryArtwork(asset: 'assets/recipe-table.jpg', height: 170),
-        const SizedBox(height: 18),
-        Text(
-          'Cook with what you have',
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          widget.local
-              ? 'Choose ingredients to browse sample recipes.'
-              : 'Select up to 12 pantry batches for Gemini recipe ideas.',
-        ),
-        const SizedBox(height: 16),
-        if (items.isNotEmpty)
-          SectionHeading(
-            'Choose ingredients',
-            description: '${selected.length} of 12 selected',
-          ),
-        if (items.isEmpty)
-          const Card(
-            child: ListTile(
-              leading: Icon(Icons.inventory_2_outlined, color: gardenColor),
-              title: Text('No ingredients available'),
-              subtitle: Text(
-                'Add ingredients to your pantry to see recipe ideas.',
-              ),
+        PageBody(
+          bottomPadding: 100,
+          children: [
+            const PantryArtwork(asset: 'assets/recipe-table.jpg', height: 170),
+            const SizedBox(height: 18),
+            Text(
+              'Cook with what you have',
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
-          ),
-        for (final item in items)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Card(
-              child: CheckboxListTile(
-                title: Text(item.name),
-                subtitle: Text(item.quantity),
-                secondary: ExpiryLabel(
-                  date: item.expiryDate,
-                  today: widget.today,
+            const SizedBox(height: 8),
+            Text(
+              live
+                  ? 'Choose up to 12 ingredients. PantryPal AI checks the latest quantities before planning your meal.'
+                  : 'Sign in with a verified account to generate recipes from your pantry.',
+            ),
+            const SizedBox(height: 16),
+            if (live && items.isNotEmpty) ...[
+              FilledButton.icon(
+                onPressed: () => openKitchen(
+                  context,
+                  widget.store,
+                  selection: (selected.isEmpty ? items.take(12) : selected)
+                      .map((e) => e.id)
+                      .toSet(),
+                  generate: true,
                 ),
-                value: _selection.contains(item.id),
-                onChanged:
-                    _busy ||
-                        (selected.length >= 12 && !_selection.contains(item.id))
-                    ? null
-                    : (chosen) => setState(() {
-                        if (chosen == true) {
-                          _selection.add(item.id);
-                        } else {
-                          _selection.remove(item.id);
-                        }
-                      }),
+                icon: const Icon(Icons.auto_awesome),
+                label: Text(
+                  selected.isEmpty
+                      ? 'Plan with PantryPal AI'
+                      : 'Plan with ${selected.length} selected',
+                ),
               ),
-            ),
-          ),
-        if (_error case final error?)
-          Semantics(liveRegion: true, child: Text(error)),
-        if (items.isNotEmpty)
-          FilledButton.icon(
-            onPressed: selected.isEmpty || _busy
-                ? null
-                : () => _generate(selected),
-            icon: const Icon(Icons.restaurant_menu),
-            label: Text(
-              _busy
-                  ? 'Finding recipes…'
-                  : (_error == null
-                        ? 'Find recipes (${selected.length})'
-                        : 'Try again'),
-            ),
-          ),
-        if (_lastResult case final recipes?)
-          TextButton(
-            onPressed: _busy ? null : () => _openResults(recipes),
-            child: const Text('View last suggestions'),
-          ),
-      ],
-    );
-  }
-}
-
-class RecipeSuggestions extends StatelessWidget {
-  const RecipeSuggestions({
-    super.key,
-    required this.store,
-    required this.recipes,
-    required this.inventory,
-    required this.today,
-  });
-  final PantryStore store;
-  final List<Recipe> recipes;
-  final List<PantryItem> inventory;
-  final DateTime today;
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Recipe suggestions')),
-    body: PageBody(
-      children: [
-        if (recipes.isEmpty)
-          const Text(
-            'No ideas for this selection. Try a different combination of ingredients.',
-          ),
-        for (final recipe in recipes) ...[
-          Card(
-            child: ListTile(
-              leading: const PantryIcon(Icons.restaurant_menu),
-              title: Text(recipe.title),
-              subtitle: Text(
-                '${recipe.minutes} min · ${recipe.servings} servings\n'
-                '${recipe.ingredients.where((item) => item.batchId != null).map((item) => item.name).join(', ')}'
-                ' · ${recipe.ingredients.where((item) => item.missing).length} missing',
+              const SizedBox(height: 16),
+            ],
+            if (items.isNotEmpty)
+              SectionHeading(
+                'Choose ingredients',
+                description: '${selected.length} of 12 selected',
               ),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.push<void>(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => RecipeDetail(
-                    store: store,
-                    recipe: recipe,
-                    inventory: inventory,
-                    today: today,
+            if (items.isEmpty)
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.inventory_2_outlined, color: gardenColor),
+                  title: Text('No ingredients available'),
+                  subtitle: Text(
+                    'Add ingredients to your pantry to see recipe ideas.',
                   ),
                 ),
               ),
+            for (final item in items)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Card(
+                  child: CheckboxListTile(
+                    title: Text(item.name),
+                    subtitle: Text(item.quantity),
+                    secondary: ExpiryLabel(
+                      date: item.expiryDate,
+                      today: widget.today,
+                    ),
+                    value: _selection.contains(item.id),
+                    onChanged:
+                        (selected.length >= 12 && !_selection.contains(item.id))
+                        ? null
+                        : (chosen) => setState(() {
+                            if (chosen == true) {
+                              _selection.add(item.id);
+                            } else {
+                              _selection.remove(item.id);
+                            }
+                          }),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        PositionedDirectional(
+          end: 16,
+          bottom: 16,
+          child: SafeArea(
+            child: FloatingActionButton.extended(
+              tooltip: 'PantryPal AI',
+              onPressed: () => openKitchen(
+                context,
+                widget.store,
+                selection: selected.isEmpty
+                    ? null
+                    : selected.map((i) => i.id).toSet(),
+              ),
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('AI chat'),
             ),
           ),
-          const SizedBox(height: 8),
-        ],
+        ),
       ],
-    ),
-  );
+    );
+  }
 }
 
 class RecipeDetail extends StatefulWidget {

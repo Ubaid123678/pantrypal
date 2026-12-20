@@ -1,7 +1,5 @@
 import 'package:timezone/timezone.dart' as tz;
 
-import 'recipe_models.dart';
-
 enum FoodUnit {
   pieces('pcs'),
   grams('g'),
@@ -137,10 +135,6 @@ abstract class PantryStore {
   Stream<PantryPreferences> watchPreferences();
   Future<void> updatePreferences(PantryPreferences preferences);
   bool get inventoryFromCache;
-  Future<List<Recipe>> suggestRecipes(
-    String operationId,
-    List<PantryItem> selected,
-  );
   Future<void> addRecipeShopping(String operationId, List<String> names);
   Future<void> saveItem(PantryItem item);
   Future<void> removeItem(PantryItem item);

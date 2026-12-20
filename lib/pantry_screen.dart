@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import 'activity_screen.dart';
 import 'models.dart';
+import 'kitchen_chat.dart';
 import 'theme.dart';
 
 class PantryScreen extends StatefulWidget {
@@ -281,6 +282,11 @@ class ItemDetail extends StatelessWidget {
               Navigator.of(context).pop();
             }
           },
+        ),
+        OutlinedButton.icon(
+          onPressed: () => openKitchen(context, store, selection: {item.id}),
+          icon: const Icon(Icons.chat_bubble_outline),
+          label: const Text('PantryPal AI'),
         ),
         for (final kind in ActivityKind.values)
           OutlinedButton.icon(

@@ -12,6 +12,22 @@ class Recipe {
   final List<RecipeIngredient> ingredients;
   final List<String> steps;
 
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'minutes': minutes,
+    'servings': servings,
+    'steps': steps,
+    'ingredients': [
+      for (final i in ingredients)
+        {
+          'name': i.name,
+          'amount': i.amount,
+          'batchId': i.batchId,
+          'missing': i.missing,
+        },
+    ],
+  };
+
   factory Recipe.fromJson(Map<String, dynamic> data) => Recipe(
     title: data['title'] as String,
     minutes: data['minutes'] as int,
