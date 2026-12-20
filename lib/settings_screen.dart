@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:timezone/timezone.dart' as tz;
 
 import 'models.dart';
+import 'local_store.dart';
 import 'notifications.dart';
 import 'pantry_screen.dart';
 import 'theme.dart';
+import 'profile_photo.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -15,6 +17,7 @@ class SettingsScreen extends StatefulWidget {
     this.email,
     this.displayName,
     this.local = false,
+    this.photo,
     this.notifications,
     this.signOut,
     this.deleteAccount,
@@ -24,6 +27,7 @@ class SettingsScreen extends StatefulWidget {
   final String? email;
   final String? displayName;
   final bool local;
+  final ProfilePhoto? photo;
   final NotificationSession? notifications;
   final Future<void> Function()? signOut;
   final Future<void> Function(String password)? deleteAccount;
@@ -100,6 +104,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     body: PageBody(
       children: [
         const SectionHeading('Profile'),
+        if (widget.photo case final photo?)
+          PhotoEditor(photo: photo, name: widget.displayName),
         Card(
           child: ListTile(
             leading: const PantryIcon(Icons.person_outline),
@@ -111,7 +117,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     [
                       if (widget.displayName != null && widget.email != null)
                         widget.email!,
-                      if (widget.local) 'Data is stored on this device.',
+                      if (widget.store is SyncedStore)
+                        'Firebase sync enabled · Connect to save edits.'
+                      else if (widget.local)
+                        'Data is stored on this device.',
                     ].join('\n'),
                   )
                 : null,
